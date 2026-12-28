@@ -15,6 +15,10 @@ Select **2×2** before uploading a video or using the camera. Use a cube with wh
 3. Check the four stickers on each face. Use the timeline and corner handles to adjust a frame, or correct the colors by hand. Each color appears four times.
 4. When solving, match the top and front patterns shown below the 3D cube. The small grid beside each instruction shows the face just before the turn.
 
+### Tabletop video
+
+For a 2×2 on a table, angle the camera down so you can see the entire front and top together. Keep the same top while turning the whole cube through all four sides. Return to the starting position and tip it away so the original front is on top and the bottom faces the camera. Pause and move your fingers away at each stop. Dark borders between stickers help separate the two faces. The scanner checks that the observed corners form a legal 2×2 before switching to this view automatically.
+
 ## Film a standard 3×3 cube
 
 1. Hold green toward you with white on top. Use diffuse light. Keep one face square to the camera, near the center, and large enough to fill most of the shorter frame dimension.

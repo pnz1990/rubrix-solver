@@ -2,6 +2,7 @@ import {names,colors,palette,scanOrder as order} from './cube.js'
 import {detect,point,square,readFace,sampleFace,classify,selectPocketFrames} from './vision.js'
 import {icon} from './icons.js'
 import {openPlayer,openTrack} from './video.js'
+import {detectPair,tableScan} from './desk.js'
 
 const directions=[
   'Return to the front, then tilt the top toward you.',
@@ -18,9 +19,10 @@ async function bounded(promise,ms=15000){
   try{return await Promise.race([promise,timeout])}
   finally{clearTimeout(timer)}
 }
-export function openScanner({size,main,input,home,review,grid,toast,manual,previous,retry,useCamera,preferPlayer}){
+export function openScanner({size,main,input,home,review,grid,toast,manual,previous,retry,useCamera,preferPlayer,onSize}){
   const $=s=>main.querySelector(s)
-  const live=!input, small=size===2
+  const live=!input
+  let small=size===2, table=false
   main.innerHTML=`
     <div class="row between"><h2>${live?'Scan with camera':'Scan video'}</h2><button class="outline" id="back">${icon('left')}Back</button></div>
     <div class="scanner">
@@ -140,7 +142,7 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
     current=f
     const item=saved[f]
     $('#faceTitle').textContent=small?(order.indexOf(f)+1)+' of 6 · '+names[f]+' face':names[f]+' face · '+colors[f].toLowerCase()+' center'
-    $('#notes').textContent=(small?directions[f]+' ':'Keep the '+edge(f)+' face at the upper edge. ')+(live?'Hold the cube still.':'Scrub to the clearest view, then save any changes.')
+    $('#notes').textContent=table?'Found both faces in the same view. The grid marks the '+names[f].toLowerCase()+' face. Check the colors before solving.':(small?directions[f]+' ':'Keep the '+edge(f)+' face at the upper edge. ')+(live?'Hold the cube still.':'Scrub to the clearest view, then save any changes.')
     $('#capture').innerHTML=icon('video',18)+(item?'Update':'Save')+' '+names[f].toLowerCase()+' face'
     q=item?item.quad.map(p=>[...p]):square(w/2,h/2,.76*Math.min(w,h))
     if(!live){
@@ -179,8 +181,8 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
     const {duration}=reader
     time.max=Math.max(0,duration-.025)
     if(previous)return
-    const frames=[]
-    const total=Math.min(60,Math.max(24,Math.ceil(duration*3)))
+    const frames=[], pairs=[]
+    const total=Math.min(90,Math.max(24,Math.ceil(duration*5)))
     const times=Array.from({length:total},(_,i)=>(i+.5)*duration/total)
     const samples=reader.frames(times)
     try{
@@ -189,7 +191,9 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
         const {value,done}=await bounded(samples.next())
         if(!active)return
         if(done)throw Error('frame')
-        const result=detect(frame(value),size)
+        const image=frame(value)
+        pairs.push(detectPair(image,t))
+        const result=detect(image,size)
         if(small){frames.push({...result,t});continue}
         const {face,score}=result
         if(score>500&&(!saved[face]||score>saved[face].score)){
@@ -197,23 +201,32 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
           update()
         }
       }
-      if(small)selectPocketFrames(frames).forEach((item,i)=>saved[order[i]]=item)
+      const found=tableScan(pairs)
+      if(found){
+        saved.splice(0,6,...found)
+        table=true
+        small=true
+        size=2
+        onSize(size)
+      }else if(small)selectPocketFrames(frames).forEach((item,i)=>saved[order[i]]=item)
     }finally{
       samples.return().catch(()=>{})
     }
   }
   async function loadFile(){
     if(!input.size)throw Error('empty')
-    const methods=[openPlayer]
+    const methods=[signal=>openPlayer(video,input,signal)]
     if(typeof VideoDecoder!=='undefined'&&(/\.(mov|mp4|m4v)$/i.test(input.name)||/quicktime|mp4/i.test(input.type))){
-      if(preferPlayer)methods.push(openTrack)
-      else methods.unshift(openTrack)
+      const direct=signal=>openTrack(input,signal)
+      if(preferPlayer)methods.push(direct)
+      else methods.unshift(direct)
     }
+    if(input.size<=12*1024*1024)methods.push(signal=>openPlayer(video,input,signal,true))
     let failure
     for(const open of methods){
       controller=new AbortController()
       try{
-        reader=await bounded(open===openTrack?open(input,controller.signal):open(video,input,controller.signal),25000)
+        reader=await bounded(open(controller.signal),25000)
         if(!active)return
         setDimensions(reader.width,reader.height)
         await analyze()
@@ -249,6 +262,7 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
     time.disabled=false
     select(order.find(f=>!saved[f])??2)
     if(live)interval=setInterval(preview,180)
+    else if(table)toast('Detected a 2×2 on a table. Check the six face previews.')
     else toast(saved.includes(null)?'Select the missing faces using the timeline.':'Found six faces. Check the previews before solving.')
   }
   function failed(error){

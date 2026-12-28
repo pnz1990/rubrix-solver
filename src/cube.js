@@ -10,7 +10,7 @@ export const moves = [...faces].flatMap(f=>[f,f+'2',f+"'"])
 export const normals = [[0,1,0],[1,0,0],[0,0,1],[0,-1,0],[-1,0,0],[0,0,-1]]
 export const stickers = Array.from({length:54},(_,i)=>{
   const f = Math.floor(i/9), x=i%3-1, y=1-Math.floor(i%9/3)
-  return {p:[[x,1,y],[1,y,-x],[x,y,1],[x,-1,-y],[-1,y,x],[-x,y,-1]][f], n:normals[f]}
+  return {p:[[x,1,-y],[1,y,-x],[x,y,1],[x,-1,y],[-1,y,x],[-x,y,-1]][f], n:normals[f]}
 })
 function turn(v,[x,y,z]){
   const [a,b,c]=v, d=a*x+b*y+c*z
@@ -112,3 +112,14 @@ export function orient(state){
   return matches
 }
 export const sample = run(solved,"B2 R U F' B F' R U2 F' U' D R2 D2".split(' '))
+
+// Legacy solves numbered U and D with the front edge on the wrong side.
+// Reflect their stored rows once so playback preserves the physical cube.
+export function upgradeState(state){
+  const parts=splitFaces(state),n=sizeOf(state)
+  for(const f of [0,3]){
+    const rows=Array.from({length:n},(_,i)=>parts[f].slice(n*i,n*(i+1)))
+    parts[f]=rows.reverse().join('')
+  }
+  return parts.join('')
+}

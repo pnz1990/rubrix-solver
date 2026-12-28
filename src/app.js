@@ -1,6 +1,6 @@
 import SolverWorker from './worker.js?worker&inline'
 import {icon,illustration} from './icons.js'
-import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate,pocket,sizeOf,splitFaces,isSolved,scanOrder} from './cube.js'
+import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate,pocket,sizeOf,splitFaces,isSolved,scanOrder,upgradeState} from './cube.js'
 import {createView} from './view.js'
 import {openScanner} from './scan.js'
 
@@ -93,6 +93,7 @@ function guide(){
     <ol><li>Fill most of the frame with one square face. Hold each face steady for about two seconds.${small?' The colors shown are examples.':''}</li>
     <li>Turn the whole cube left a quarter turn each time to show the right, back and left faces. Keep ${small?'the same face':'white'} on top.</li>
     <li>${small?'Return to the front and tilt the top toward you. Return to the front again and tilt the bottom toward you.':'Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge.'} Keep all layers fixed.</li></ol>
+    ${small?'<p><strong>Filming on a table?</strong> Keep the top and front visible together. Show all four sides, then tilt the original front up to reveal the bottom.</p>':''}
     <p>You can also enter all ${6*size*size} stickers by hand.</p>
     <div class="row"><button id="manual" class="outline">Enter colors</button><button id="got" class="primary">Got it</button></div>`)
   $('#got').onclick=()=>dialog.close()
@@ -103,7 +104,7 @@ function grid(value){
 }
 function scan(input,previous,preferPlayer=false){
   page('','scan')
-  closePage=openScanner({size,main,input,home,previous,grid,toast,preferPlayer,
+  closePage=openScanner({size,main,input,home,previous,grid,toast,preferPlayer,onSize:n=>size=n,
     retry:()=>scan(input,previous,true),useCamera:()=>scan(null),manual:()=>review(forSize(solved)),
     review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
 }
@@ -117,7 +118,7 @@ function solve(state,source){
     if(request!==id||id!==data.id)return
     dialog.removeEventListener('close',cancel)
     if(data.error){dialog.close();toast(data.error);return}
-    const record={id:Date.now(),state,source,list:data.list,step:0}
+    const record={id:Date.now(),state,source,list:data.list,step:0,layout:2}
     save(record)
     playback(record)
   }
@@ -181,6 +182,12 @@ let records=[]
 try{
   const stored=JSON.parse(localStorage.getItem(historyKey))
   if(Array.isArray(stored))records=stored.filter(r=>Array.isArray(r?.list)&&Number.isInteger(r.id)&&['Camera','Video','Manual','Demo'].includes(r.source)&&/^(?:[0-5]{54}|[0-5]{24})$/.test(r.state)&&r.list.every(m=>/^[URFDLB]['2]?$/.test(m))&&Number.isInteger(r.step)&&r.step>=0&&r.step<=r.list.length)
+  for(const record of records){
+    if(!record.layout){
+      record.state=upgradeState(record.state)
+      record.layout=2
+    }
+  }
 }catch{}
 function persist(){
   try{localStorage.setItem(historyKey,JSON.stringify(records))}

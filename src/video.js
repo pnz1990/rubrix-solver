@@ -52,16 +52,29 @@ function until(video,signal,ready,reason,limit){
   })
 }
 
-export async function openPlayer(video,file,signal){
+// Some older players fail on random reads from a blob URL. For small clips
+// only, a data URL avoids byte-range requests at the cost of an extra copy.
+function inlineUrl(blob,signal){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    signal.addEventListener('abort',()=>reader.abort(),{once:true})
+    reader.onload=()=>resolve(reader.result)
+    reader.onerror=reader.onabort=()=>reject(Error('decode'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+export async function openPlayer(video,file,signal,inline=false){
   const mov=/\.mov$/i.test(file.name)
   const mime=mov?'video/quicktime':/\.(mp4|m4v)$/i.test(file.name)?'video/mp4':file.type
   const blob=mime&&file.type!==mime?file.slice(0,file.size,mime):file
-  const url=URL.createObjectURL(blob)
+  const url=inline?await inlineUrl(blob,signal):URL.createObjectURL(blob)
+  if(signal.aborted)throw Error('cancelled')
   signal.addEventListener('abort',()=>{
     video.pause()
     video.removeAttribute('src')
     video.load()
-    URL.revokeObjectURL(url)
+    if(!inline)URL.revokeObjectURL(url)
   },{once:true})
   video.preload='auto'
   video.playsInline=true
