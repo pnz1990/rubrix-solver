@@ -1,6 +1,7 @@
+import {lesson} from './lesson.js'
 import SolverWorker from './worker.js?worker&inline'
 import {icon,illustration} from './icons.js'
-import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate,pocket,sizeOf,splitFaces,isSolved,scanOrder,upgradeState} from './cube.js'
+import {sample,faces,names,colors,palette,apply,inverse,orient,rotate,pocket,sizeOf,splitFaces,isSolved,scanOrder,upgradeState} from './cube.js'
 import {createView} from './view.js'
 import {openScanner} from './scan.js'
 
@@ -41,7 +42,7 @@ $('#guide').onclick=guide
 $('#history').innerHTML=icon('history',20)+'History'
 $('#history').onclick=historyList
 file.onchange=()=>{if(file.files[0])scan(file.files[0])}
-const steps=[['Film all six faces','Show each side in one video.'],['Automatic scan','Rubrix tracks the rotations.'],['Follow the moves','Solve with a 3D walkthrough.']]
+const steps=[['Film all six faces','Show each side in one video.'],['Automatic scan','Rubrix tracks the rotations.'],['Learn each move','See what each turn does and why.']]
 function home(){
   file.value=''
   page(`<div class="hero">
@@ -53,9 +54,9 @@ function home(){
       <p class="lead">Upload one video. Rubrix detects your cube size and all six faces, then shows each move in 3D.</p>
       <div class="drop">
         <div class="cloud">${icon('cloud',33)}</div>
-        <h3>Drop your video here</h3>
+        <h3>Choose your cube video</h3>
         <p>MP4, MOV, or WebM</p>
-        <div class="row actions"><button class="primary" id="upload">${icon('upload')}Upload video</button><button class="outline" id="camera">${icon('video',20)}Use camera</button></div>
+        <div class="row actions"><button class="primary" id="upload">${icon('upload')}Upload video</button></div>
       </div>
       <div class="privacy">${icon('lock',16)} Your video stays on this device</div>
     </section>
@@ -75,8 +76,7 @@ function home(){
   })
   $('#demo').onclick=()=>solve(forSize(sample),'Demo')
   const drop=$('.drop')
-  drop.onclick=e=>{if(!e.target.closest('#camera'))file.click()}
-  $('#camera').onclick=()=>scan(null)
+  drop.onclick=()=>file.click()
   drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
   drop.ondragleave=()=>drop.classList.remove('over')
   drop.ondrop=e=>{
@@ -94,10 +94,8 @@ function guide(){
     <li>Turn the whole cube left a quarter turn each time to show the right, back and left faces. Keep ${small?'the same face':'white'} on top.</li>
     <li>${small?'Return to the front and tilt the top toward you. Return to the front again and tilt the bottom toward you.':'Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge.'} Keep all layers fixed.</li></ol>
     ${small?'<p><strong>Filming on a table?</strong> Keep the top and front visible together. Pause after each quarter turn. Show all four sides and tilt the cube to reveal the bottom.</p>':''}
-    <p>You can also enter all ${6*size*size} stickers by hand.</p>
-    <div class="row"><button id="manual" class="outline">Enter colors</button><button id="got" class="primary">Got it</button></div>`)
+    <div class="row"><button id="got" class="primary">Got it</button></div>`)
   $('#got').onclick=()=>dialog.close()
-  $('#manual').onclick=()=>review(forSize(solved))
 }
 function grid(value){
   return `<span class="grid ${value.length===4?'two':''}">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
@@ -111,7 +109,7 @@ function scan(input,previous,preferPlayer=false){
       solve(state,'Video')
     },
     choose:()=>{file.value='';file.click()},
-    retry:()=>scan(input,previous,true),useCamera:()=>scan(null),manual:()=>review(forSize(solved)),
+    retry:()=>scan(input,previous,true),
     review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
 }
 function solve(state,source){
@@ -229,6 +227,7 @@ function playback(record){
       <div class="progress"><div></div></div>
       <div id="instruction" aria-live="polite"></div>
       <div class="row transport"><button id="prev" aria-label="Previous move" class="outline">${icon('left')}</button><button id="play" class="outline"></button><button id="next" class="primary"></button></div>
+      <aside id="lesson" aria-live="polite"></aside>
       <div class="moves"></div>
     </section></div>
     ${size===2?'<div class="patterns"></div>':`<p class="orientation"><b style="background:white"></b> White on top <b style="background:${palette[2]}"></b> Green facing you</p>`}`,'workspace')
@@ -265,6 +264,8 @@ function playback(record){
       <p>${size===2?'Look directly at the '+names[f].toLowerCase()+' face.':'Look at the '+colors[f].toLowerCase()+' center.'} Turn that face <strong>${double?'180° (a half turn)':reverse?'90° counterclockwise':'90° clockwise'}</strong>.</p>`:`
       <div class="row"><div class="notation">${icon('check',32)}</div><h2>Cube solved!</h2></div>
       <p>${list.length?'You completed all '+list.length+' moves. You can replay the solution from History.':'All six faces are already solved.'}</p>`
+    $('#lesson').hidden=!move
+    $('#lesson').textContent=move?lesson(states,list,index):''
     $('#prev').disabled=index===0
     $('#play').disabled=!move
     $('#next').innerHTML=(move?'Next move':'New solve')+icon('arrow')

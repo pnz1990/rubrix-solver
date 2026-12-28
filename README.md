@@ -1,14 +1,14 @@
 # Rubrix
 
-[Open Rubrix](https://pnz1990.github.io/rubrix-solver/) to solve a 2×2 or 3×3 cube from video. For offline use, save the [standalone HTML file](https://pnz1990.github.io/rubrix-solver/Rubrix.html) and open it in a modern desktop browser. Everything needed for a solve is embedded. Use **Try demo** for a practice walkthrough. For camera access, grant permission when prompted. If local files cannot access your camera, run `npm start` and open the localhost URL.
+[Open Rubrix](https://pnz1990.github.io/rubrix-solver/) to solve a 2×2 or 3×3 cube from video. For offline use, save the [standalone HTML file](https://pnz1990.github.io/rubrix-solver/Rubrix.html) and open it in a modern desktop browser. Everything needed for a solve is embedded. Use **Try demo** for a practice walkthrough.
 
 ## Upload and solve
 
-Choose **Upload video** or drop a recording onto the page. Rubrix checks both cube sizes, reconstructs the stickers, validates the cube and opens the first move automatically. The size buttons control the demo, camera and filming guide. If the recording is unclear, you can try another video or choose to adjust the scan manually.
+Choose **Upload video** or drop a recording onto the page. Rubrix checks both cube sizes, reconstructs the stickers, validates the cube and opens the first move automatically. The size buttons control the demo and filming guide. If the recording is unclear, you can try another video or choose to adjust the scan manually.
 
 ### iPhone video
 
-Choose **Upload video** and select the original MOV or MP4 from Photos. The scanner reads the video track locally, applies its display rotation, and can fall back to inline browser playback. H.264 and HEVC decoding depend on browser and device support. If the file is still in iCloud, open it in Photos and wait for the download to finish before selecting it again. **Use camera** captures each side directly.
+Choose **Upload video** and select the original MOV or MP4 from Photos. The scanner reads the video track locally, applies its display rotation, and can fall back to inline browser playback. H.264 and HEVC decoding depend on browser and device support. If the file is still in iCloud, open it in Photos and wait for the download to finish before selecting it again.
 
 ## Film a 2×2 cube
 
@@ -33,6 +33,8 @@ A 2×2 has no fixed centers, so for straight-on recordings the order matters. Sh
 ## Solve and replay
 
 For 3×3, keep white on top and green toward you. Clockwise and counterclockwise are relative to looking directly at the named face. The 3D animation shows how to turn it. Enable **Follow face** to see each active face head-on. Use the arrow keys to step, click a specific move to jump to its start, or press Play. Restart restores the original scramble.
+
+**Why this turn?** follows a specific corner or edge through each move. Try predicting where it will land before tapping **Next move**. A corner has three colors and an edge has two. Track those colors together even as they turn. The notes explain the computed solution, which can take a different route from a beginner layer-by-layer method.
 
 History stores the starting colors, moves and progress in browser local storage. Completed and unfinished solves are resumable. No recordings are saved. Storage may be temporary in private tabs or scoped to the exact path of the file.
 

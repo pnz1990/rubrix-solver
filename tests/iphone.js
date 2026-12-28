@@ -25,6 +25,12 @@ try{
       await page.setInputFiles('#file',file)
       await page.waitForSelector('#count',{timeout:60000})
       assert.equal(await page.locator('.viewport').getAttribute('data-size'),String(size))
+      for(const control of ['#prev','#play','#next','.moves button']){
+        const {width,height}=await page.locator(control).first().boundingBox()
+        assert.ok(width>=44&&height>=44,control)
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      assert.match(await page.innerText('#lesson'),/corner|edge/)
       const state=await page.evaluate(()=>JSON.parse(localStorage['rubrix.history.1'])[0].state)
       assert.equal(state,size===2?pocket(sample):sample)
       console.log('Mobile WebKit',native?'native':'automatic',codec,'passed')
@@ -33,7 +39,7 @@ try{
     await page.setInputFiles('#file',{name:'empty.MOV',mimeType:'video/quicktime',buffer:Buffer.alloc(0)})
     await page.waitForSelector('#retry')
     assert.match(await page.textContent('#status'),/empty/)
-    assert.ok(await page.isVisible('#fallbackCamera'))
+    assert.ok(await page.isVisible('#replace'))
     assert.deepEqual(errors,[])
     await page.close()
   }

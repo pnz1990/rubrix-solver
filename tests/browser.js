@@ -15,9 +15,13 @@ try{
     await page.waitForSelector(`.viewport[data-size="${size}"] canvas`)
     await page.click('#demo')
     await page.waitForSelector('#count')
+    const first=await page.innerText('#lesson')
+    assert.match(first,/corner|edge/)
     await page.click('#next')
     await page.waitForFunction(()=>document.querySelector('#count').textContent.startsWith('Move 2 '))
+    assert.notEqual(await page.innerText('#lesson'),first)
     await page.click('#restart')
+    assert.equal(await page.innerText('#lesson'),first)
     assert.match(await page.textContent('#count'),/^Move 1 /)
     await page.click('#new')
     // Record a six-face video inside the browser, then upload it as a File.
@@ -72,11 +76,11 @@ try{
     console.log(size+'×'+size+' upload and playback passed')
   }
   await page.setViewportSize({width:375,height:740})
-  for(const button of ['#brand','#guide','#manual']){
+  for(const button of ['#brand','#guide','#got']){
     await page.click(button)
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   }
-  assert.equal(await page.locator('.face .grid button').count(),24)
+  assert.equal(await page.locator('#camera').count(),0)
   await page.click('#history')
   await page.click('[data-open="2"]')
   assert.equal(await page.locator('.viewport').getAttribute('data-size'),'3')
