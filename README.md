@@ -2,6 +2,10 @@
 
 [Open Rubrix](https://pnz1990.github.io/rubrix-solver/) to solve a 2×2 or 3×3 cube from video. For offline use, save the [standalone HTML file](https://pnz1990.github.io/rubrix-solver/Rubrix.html) and open it in a modern desktop browser. Everything needed for a solve is embedded. Use **Try demo** for a practice walkthrough. For camera access, grant permission when prompted. If local files cannot access your camera, run `npm start` and open the localhost URL.
 
+## iPhone video
+
+Choose **Upload video** and select the original MOV or MP4 from Photos. The scanner reads the video track locally, applies its display rotation, and can fall back to inline browser playback. H.264 and HEVC decoding depend on browser and device support. If the file is still in iCloud, open it in Photos and wait for the download to finish before selecting it again. **Use camera** captures each side directly.
+
 ## Film a 2×2 cube
 
 Select **2×2** before uploading a video or using the camera. Use a cube with white opposite yellow, green opposite blue, and red opposite orange. A 2×2 has no fixed centers. Start in any orientation and keep all layers fixed while filming.
@@ -33,6 +37,7 @@ Use Node 22.12+ and run `npm ci` once. The scripts compile AssemblyScript before
 - `npm run build` produces the static site in `dist/` and a portable `Rubrix.html` in this folder.
 - `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and off-center noisy frame samples.
 - `npm run test:browser` exercises the standalone file and generated videos of both sizes in Playwright with Chromium installed.
+- `node tests/iphone.js` checks portrait H.264 and 10-bit HEVC QuickTime fixtures on mobile WebKit after a build. Install the browser with `npx playwright install --with-deps webkit`.
 
 Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves. Frame detection uses regular grid contrast and color matching, so motion blur, tinted light, glare, fingers and nonstandard color layouts can affect recognition.
 

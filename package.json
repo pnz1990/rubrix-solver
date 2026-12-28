@@ -11,6 +11,13 @@
     "test:browser": "npm run build && node tests/browser.js",
     "test": "npm run wasm && node --test tests/*.test.js"
   },
-  "dependencies": {"three": "0.187.0"},
-  "devDependencies": {"assemblyscript":"0.28.21","vite":"8.4.1","playwright":"1.65.2"}
+  "dependencies": {
+    "mediabunny": "1.66.8",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "assemblyscript": "0.28.21",
+    "playwright": "1.65.2",
+    "vite": "8.4.1"
+  }
 }

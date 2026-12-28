@@ -1,6 +1,7 @@
 import {names,colors,palette,scanOrder as order} from './cube.js'
 import {detect,point,square,readFace,sampleFace,classify,selectPocketFrames} from './vision.js'
 import {icon} from './icons.js'
+import {openPlayer,openTrack} from './video.js'
 
 const directions=[
   'Return to the front, then tilt the top toward you.',
@@ -11,28 +12,20 @@ const directions=[
   'Keep the same top and turn left again to show the back.'
 ]
 const edge=f=>colors[f===0?5:f===3?2:0].toLowerCase()
-function wait(video,event,limit=5000){
-  return new Promise((resolve,reject)=>{
-    const end=e=>{
-      clearTimeout(timer)
-      video.removeEventListener(event,end)
-      video.removeEventListener('error',end)
-      if(e?.type===event)resolve()
-      else reject(Error('Video unavailable'))
-    }
-    const timer=setTimeout(end,limit)
-    video.addEventListener(event,end)
-    video.addEventListener('error',end)
-  })
+async function bounded(promise,ms=15000){
+  let timer
+  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('slow')),ms)})
+  try{return await Promise.race([promise,timeout])}
+  finally{clearTimeout(timer)}
 }
-export function openScanner({size,main,input,home,review,grid,toast,manual,previous}){
+export function openScanner({size,main,input,home,review,grid,toast,manual,previous,retry,useCamera,preferPlayer}){
   const $=s=>main.querySelector(s)
   const live=!input, small=size===2
   main.innerHTML=`
     <div class="row between"><h2>${live?'Scan with camera':'Scan video'}</h2><button class="outline" id="back">${icon('left')}Back</button></div>
     <div class="scanner">
       <section>
-        <div class="media"><video muted playsinline></video><svg id="overlay"></svg><div id="status">Starting ${live?'camera':'video'}…</div></div>
+        <div class="media"><video muted playsinline webkit-playsinline preload="auto"></video><canvas id="still" hidden></canvas><svg id="overlay"></svg><div id="status">Starting ${live?'camera':'video'}…</div></div>
         <div class="row timeline" ${live?'hidden':''}><input type="range" min="0" value="0" step=".025" id="time" aria-label="Video frame"><output></output></div>
       </section>
       <section class="panel">
@@ -44,18 +37,24 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
           <button id="capture" class="outline"></button>
           <button id="review" class="primary">Review colors ${icon('arrow')}</button>
         </div>
+        <div id="recovery" hidden>
+          <button class="primary" id="retry">${live?'Retry camera':'Try video again'}</button>
+          <button class="outline" id="fallbackCamera" ${live?'hidden':''}>${icon('video')}Use camera instead</button>
+        </div>
         <button id="bypass" class="link">Enter colors manually</button>
       </section>
     </div>`
   const video=$('video'), overlay=$('#overlay'), status=$('#status'), time=$('#time')
-  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
-  const url=live?null:URL.createObjectURL(input)
+  const canvas=$('#still'),ctx=canvas.getContext('2d',{willReadFrequently:true})
+  let controller,reader,loading=false,pending=null
   const saved=previous??Array(6).fill(null)
   let current=2,active=true,ready=false,stream,w,h,q,drag=-1,interval
   $('#back').onclick=home
   $('#bypass').onclick=manual
-  function frame(){
-    ctx.drawImage(video,0,0,w,h)
+  $('#retry').onclick=retry
+  $('#fallbackCamera').onclick=useCamera
+  function frame(source){
+    if(live||source)ctx.drawImage(source??video,0,0,w,h)
     return ctx.getImageData(0,0,w,h)
   }
   function draw(){
@@ -87,7 +86,7 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
   overlay.onlostpointercapture=()=>drag=-1
   const centers=()=>saved.map(s=>s?.rgb[4])
   function preview(){
-    if(!ready||video.readyState<2)return
+    if(!ready||loading||(live&&video.readyState<2))return
     const lastFrame=frame()
     const rgb=sampleFace(lastFrame,q,size)
     if(small){
@@ -105,17 +104,48 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
   function stamp(){
     $('output').textContent=(+time.value).toFixed(1)+'s'
   }
+  // Serialize seeks during scrubbing. Never display or save the previous
+  // frame while a more recent request is pending.
+  async function showTime(){
+    stamp()
+    pending=+time.value
+    if(loading)return
+    loading=true
+    $('#capture').disabled=true
+    try{
+      while(active&&pending!==null){
+        const t=pending
+        pending=null
+        const source=await bounded(reader.at(t))
+        if(active&&pending===null)frame(source)
+      }
+      if(!active)return
+      loading=false
+      status.hidden=true
+      $('#capture').disabled=false
+      preview()
+    }catch(error){
+      loading=false
+      if(active){
+        // A failed scrub must not discard six successfully scanned faces.
+        if(!saved.includes(null)){
+          status.textContent='Frame unavailable. Select another time or review the saved colors.'
+          status.hidden=false
+          $('#sample').textContent=''
+        }else failed(error)
+      }
+    }
+  }
   function select(f){
     current=f
     const item=saved[f]
     $('#faceTitle').textContent=small?(order.indexOf(f)+1)+' of 6 · '+names[f]+' face':names[f]+' face · '+colors[f].toLowerCase()+' center'
     $('#notes').textContent=(small?directions[f]+' ':'Keep the '+edge(f)+' face at the upper edge. ')+(live?'Hold the cube still.':'Scrub to the clearest view, then save any changes.')
     $('#capture').innerHTML=icon('video',18)+(item?'Update':'Save')+' '+names[f].toLowerCase()+' face'
-    q=item?structuredClone(item.quad):square(w/2,h/2,.76*Math.min(w,h))
+    q=item?item.quad.map(p=>[...p]):square(w/2,h/2,.76*Math.min(w,h))
     if(!live){
-      time.value=item?.t??video.duration*(order.indexOf(f)+.5)/6
-      stamp()
-      video.currentTime=+time.value
+      time.value=item?.t??reader.duration*(order.indexOf(f)+.5)/6
+      showTime()
     }
     draw()
     update()
@@ -123,13 +153,12 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
   }
   time.oninput=()=>{
     if(!ready)return
-    stamp()
-    video.currentTime=+time.value
+    showTime()
   }
   $('#capture').onclick=()=>{
-    if(video.seeking||video.readyState<2)return toast('Wait for the frame to load.')
+    if(loading||(live&&video.readyState<2))return toast('Wait for the frame to load.')
     const rgb=sampleFace(frame(),q,size)
-    saved[current]={rgb,quad:structuredClone(q),t:video.currentTime}
+    saved[current]={rgb,quad:q.map(p=>[...p]),t:live?0:+time.value}
     const next=order.find(f=>!saved[f])
     if(next!==undefined)select(next)
     else{
@@ -138,78 +167,121 @@ export function openScanner({size,main,input,home,review,grid,toast,manual,previ
     }
   }
   $('#review').onclick=()=>review(saved.map((s,f)=>readFace(s.rgb,f,centers())).join(''),live?'Camera':'Video',saved)
+  function setDimensions(width,height){
+    const scale=420/Math.max(width,height)
+    w=canvas.width=Math.max(1,Math.round(width*scale))
+    h=canvas.height=Math.max(1,Math.round(height*scale))
+    overlay.setAttribute('viewBox',`0 0 ${w} ${h}`)
+    overlay.parentElement.style.aspectRatio=w+'/'+h
+    overlay.parentElement.style.maxWidth='calc(var(--frame-limit, 54vh) * '+w/h+')'
+  }
   async function analyze(){
-    if(!Number.isFinite(video.duration)){
-      video.currentTime=1e9
-      await wait(video,'durationchange',3000)
-    }
-    if(!video.duration||!Number.isFinite(video.duration))throw Error('Missing duration')
-    time.max=video.duration
+    const {duration}=reader
+    time.max=Math.max(0,duration-.025)
     if(previous)return
     const frames=[]
-    const total=Math.min(60,Math.max(24,Math.ceil(video.duration*3)))
-    for(let i=0;i<total&&active;i++){
-      status.textContent='Scanning video · '+Math.round(100*i/total)+'%'
-      const t=(i+.5)*video.duration/total
-      video.currentTime=t
-      await wait(video,'seeked')
-      if(!active)return
-      const result=detect(frame(),size)
-      if(small){frames.push({...result,t});continue}
-      const {face,score}=result
-      if(score>500&&(!saved[face]||score>saved[face].score)){
-        saved[face]={...result,t}
-        update()
+    const total=Math.min(60,Math.max(24,Math.ceil(duration*3)))
+    const times=Array.from({length:total},(_,i)=>(i+.5)*duration/total)
+    const samples=reader.frames(times)
+    try{
+      for(const [i,t] of times.entries()){
+        status.textContent='Scanning video · '+Math.round(100*i/total)+'%'
+        const {value,done}=await bounded(samples.next())
+        if(!active)return
+        if(done)throw Error('frame')
+        const result=detect(frame(value),size)
+        if(small){frames.push({...result,t});continue}
+        const {face,score}=result
+        if(score>500&&(!saved[face]||score>saved[face].score)){
+          saved[face]={...result,t}
+          update()
+        }
+      }
+      if(small)selectPocketFrames(frames).forEach((item,i)=>saved[order[i]]=item)
+    }finally{
+      samples.return().catch(()=>{})
+    }
+  }
+  async function loadFile(){
+    if(!input.size)throw Error('empty')
+    const methods=[openPlayer]
+    if(typeof VideoDecoder!=='undefined'&&(/\.(mov|mp4|m4v)$/i.test(input.name)||/quicktime|mp4/i.test(input.type))){
+      if(preferPlayer)methods.push(openTrack)
+      else methods.unshift(openTrack)
+    }
+    let failure
+    for(const open of methods){
+      controller=new AbortController()
+      try{
+        reader=await bounded(open===openTrack?open(input,controller.signal):open(video,input,controller.signal),25000)
+        if(!active)return
+        setDimensions(reader.width,reader.height)
+        await analyze()
+        return
+      }catch(error){
+        controller.abort()
+        if(!active)return
+        failure=error
+        if(!previous)saved.fill(null)
+        status.textContent='Trying another video reader…'
       }
     }
-    if(small&&active)selectPocketFrames(frames).forEach((frame,i)=>saved[order[i]]=frame)
+    throw failure
   }
   async function start(){
     time.disabled=true
     update()
-    video.muted=true
     if(live){
       stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
       if(!active){stream.getTracks().forEach(t=>t.stop());return}
       video.srcObject=stream
       await video.play()
+      if(!active)return
+      setDimensions(video.videoWidth,video.videoHeight)
     }else{
-      video.src=url
-      await wait(video,'loadeddata',12000)
+      await loadFile()
+      if(!active)return
+      canvas.hidden=false
     }
-    if(!active)return
-    const scale=420/Math.max(video.videoWidth,video.videoHeight)
-    w=canvas.width=Math.round(video.videoWidth*scale)
-    h=canvas.height=Math.round(video.videoHeight*scale)
-    overlay.setAttribute('viewBox',`0 0 ${w} ${h}`)
-    overlay.parentElement.style.aspectRatio=w+'/'+h
-    overlay.parentElement.style.maxWidth='calc(var(--frame-limit, 54vh) * '+w/h+')'
-    if(!live)await analyze()
-    if(!active)return
     status.hidden=true
     $('#tools').hidden=false
     ready=true
     time.disabled=false
-    video.onseeked=preview
     select(order.find(f=>!saved[f])??2)
     if(live)interval=setInterval(preview,180)
     else toast(saved.includes(null)?'Select the missing faces using the timeline.':'Found six faces. Check the previews before solving.')
   }
-  start().catch(()=>{
+  function failed(error){
     if(!active)return
-    status.textContent=live?'Camera unavailable. Allow access or choose a video.':'This video could not be read. Try a browser-compatible MP4 or WebM.'
-    $('#notes').textContent='Go back to try another source, or enter the colors below.'
-    $('#faceTitle').textContent='Unable to scan'
+    controller?.abort()
     stream?.getTracks().forEach(t=>t.stop())
-  })
+    ready=false
+    time.disabled=true
+    status.hidden=false
+    $('#tools').hidden=true
+    $('#recovery').hidden=false
+    const messages={
+      empty:'The selected video is empty.',
+      codec:'This browser could not decode the video format.',
+      decode:'The video stopped decoding.',
+      metadata:'The video did not finish loading.',
+      duration:'The video length was unavailable.',
+      seek:'The player stalled while finding a frame.',
+      slow:'Reading a frame took too long.'
+    }
+    status.textContent=live?'Camera unavailable. Allow access and try again.':messages[error.message]??'Could not read a frame from this video.'
+    $('#notes').textContent=live?'Check camera permissions or go back to upload a video.':'On iPhone, open the clip in Photos and let it finish downloading. Retry here in Safari, or scan the cube with your camera.'
+    $('#faceTitle').textContent='Unable to scan'
+    update()
+  }
+  start().catch(failed)
   return ()=>{
     active=false
     clearInterval(interval)
+    controller?.abort()
     stream?.getTracks().forEach(t=>t.stop())
     video.pause()
     video.srcObject=null
-    video.removeAttribute('src')
-    video.load()
-    if(url)URL.revokeObjectURL(url)
+    canvas.width=canvas.height=0
   }
 }

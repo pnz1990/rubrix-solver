@@ -27,6 +27,8 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps --only-shell chromium
       - run: node tests/browser.js
+      - run: npx playwright install --with-deps webkit
+      - run: node tests/iphone.js
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

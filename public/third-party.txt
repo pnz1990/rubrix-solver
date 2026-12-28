@@ -223,3 +223,8 @@ AssemblyScript runtime
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+Mediabunny 1.66.8 by Vanilagy
+Source and Mozilla Public License 2.0
+https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+https://www.mozilla.org/MPL/2.0/

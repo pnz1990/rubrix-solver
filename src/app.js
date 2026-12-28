@@ -40,9 +40,10 @@ $('#guide').innerHTML=icon('guide',20)+'Filming guide'
 $('#guide').onclick=guide
 $('#history').innerHTML=icon('history',20)+'History'
 $('#history').onclick=historyList
-file.onchange=()=>{if(file.files[0])scan(file.files[0]);file.value=''}
+file.onchange=()=>{if(file.files[0])scan(file.files[0])}
 const steps=[['Film all six faces','Show each side in one video.'],['Check the colors','Review the detected stickers.'],['Follow the moves','Solve with a 3D walkthrough.']]
 function home(){
+  file.value=''
   page(`<div class="hero">
     <section class="intro">
       <div class="size-picker" role="group" aria-label="Cube size">
@@ -100,9 +101,10 @@ function guide(){
 function grid(value){
   return `<span class="grid ${value.length===4?'two':''}">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
 }
-function scan(input,previous){
+function scan(input,previous,preferPlayer=false){
   page('','scan')
-  closePage=openScanner({size,main,input,home,previous,grid,toast,manual:()=>review(forSize(solved)),
+  closePage=openScanner({size,main,input,home,previous,grid,toast,preferPlayer,
+    retry:()=>scan(input,previous,true),useCamera:()=>scan(null),manual:()=>review(forSize(solved)),
     review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
 }
 function solve(state,source){
