@@ -1,0 +1,286 @@
+import SolverWorker from './worker.js?worker&inline'
+import {icon,illustration} from './icons.js'
+import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate} from './cube.js'
+import {createView} from './view.js'
+import {openScanner} from './scan.js'
+
+const $=s=>document.querySelector(s)
+const main=$('main'),dialog=$('dialog'),file=$('#file')
+const view=createView()
+let closePage=()=>{},toastTimer,request=0,worker,pausePlayback
+function toast(message){
+  $('#toast').textContent=message
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>$('#toast').textContent='',4600)
+}
+function page(markup,mode=''){
+  request++
+  closePage()
+  closePage=()=>{}
+  dialog.close()
+  main.className=mode
+  main.innerHTML=markup
+  window.scrollTo(0,0)
+}
+function modal(title,content){
+  pausePlayback?.()
+  dialog.innerHTML=`<div class="row between"><h2>${title}</h2><button class="square" aria-label="Close">${icon('close',22)}</button></div>${content}`
+  dialog.querySelector('button').onclick=()=>dialog.close()
+  if(!dialog.open)dialog.showModal()
+}
+dialog.onclick=e=>{if(e.target===dialog){
+  const b=dialog.getBoundingClientRect()
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dialog.close()
+}}
+$('#brand').onclick=home
+$('#guide').innerHTML=icon('guide',20)+'Filming guide'
+$('#guide').onclick=guide
+$('#history').innerHTML=icon('history',20)+'History'
+$('#history').onclick=historyList
+file.onchange=()=>{if(file.files[0])scan(file.files[0]);file.value=''}
+const steps=[['Film all six faces','Show each side in one video.'],['Check the colors','Review the detected stickers.'],['Follow the moves','Solve with a 3D walkthrough.']]
+function home(){
+  page(`<div class="hero">
+    <section class="intro">
+      <h1>Solve your cube<span>.</span></h1>
+      <p class="lead">Upload a video of your 3×3 cube and get a step-by-step 3D solution.</p>
+      <div class="drop">
+        <div class="cloud">${icon('cloud',33)}</div>
+        <h3>Drop your video here</h3>
+        <p>MP4, MOV, or WebM</p>
+        <div class="row actions"><button class="primary" id="upload">${icon('upload')}Upload video</button><button class="outline" id="camera">${icon('video',20)}Use camera</button></div>
+      </div>
+      <div class="privacy">${icon('lock',16)} Your video stays on this device</div>
+    </section>
+    <div class="display">
+      <div class="stage"></div>
+      <div class="hint"><span>${icon('orbit',22)}Drag to rotate</span><i></i><button class="link" id="demo">${icon('guide',19)}Try demo</button></div>
+    </div>
+  </div>
+  <section class="steps">${steps.map(([title,description],i)=>`<div class="step">${illustration(i)}<div><h3>${title}</h3><p>${description}</p></div></div>`).join(icon('arrow',24))}</section>`,'home')
+  $('.stage').append(view.element)
+  view.reset()
+  view.paint(sample)
+  $('#demo').onclick=()=>solve(sample,'Demo')
+  const drop=$('.drop')
+  drop.onclick=e=>{if(!e.target.closest('#camera'))file.click()}
+  $('#camera').onclick=()=>scan(null)
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
+  drop.ondragleave=()=>drop.classList.remove('over')
+  drop.ondrop=e=>{
+    e.preventDefault()
+    drop.classList.remove('over')
+    if(e.dataTransfer.files[0])scan(e.dataTransfer.files[0])
+  }
+}
+function guide(){
+  modal('Filming guide',`
+    <p>Use a standard 3×3 cube in bright, even light. Start with white on top and green facing you.</p>
+    <div class="guideSteps">${['Front','Right','Back','Left','Top','Bottom'].map((n,i)=>`<div>${grid(String([2,1,5,4,0,3][i]).repeat(9))}${i+1}. ${n}</div>`).join('')}</div>
+    <ol><li>Fill most of the frame with one square face. Hold it steady for about two seconds.</li>
+    <li>Rotate the whole cube to show the four side faces, keeping white on top. Keep your fingers off the stickers.</li>
+    <li>Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge. Keep all layers fixed.</li></ol>
+    <p>You can also skip the video and enter all 54 colors by hand.</p>
+    <div class="row"><button id="manual" class="outline">Enter colors</button><button id="got" class="primary">Got it</button></div>`)
+  $('#got').onclick=()=>dialog.close()
+  $('#manual').onclick=()=>review(solved)
+}
+function grid(value){
+  return `<span class="grid">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
+}
+function scan(input,previous){
+  page('','scan')
+  closePage=openScanner({main,input,home,previous,grid,toast,manual:()=>review(solved),
+    review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
+}
+function solve(state,source){
+  const id=++request
+  modal('Finding your moves','<p>Solving this cube on your device…</p><div class="loading"></div>')
+  const cancel=()=>{if(request===id)request++}
+  dialog.addEventListener('close',cancel,{once:true})
+  if(!worker)worker=new SolverWorker()
+  worker.onmessage=({data})=>{
+    if(request!==id||id!==data.id)return
+    dialog.removeEventListener('close',cancel)
+    if(data.error){dialog.close();toast(data.error);return}
+    const record={id:Date.now(),state,source,list:data.list,step:0}
+    save(record)
+    playback(record)
+  }
+  worker.onerror=()=>{dialog.close();toast('Could not start the solver. Reload and try again.');worker=null}
+  worker.postMessage({id,state})
+}
+home()
+
+function review(state,source='Manual',rescan){
+  const parts=state.match(/.{9}/g)
+  let selected=0
+  page(`<div class="row between"><h2>Review colors</h2><button class="outline" id="restart">${icon('reset')}Start over</button></div>
+    <p class="explain">Choose a color, then tap a sticker to change it. Rotate each face to match its top edge.</p>
+    <div class="swatches"></div>
+    <div class="editor">${[2,1,5,4,0,3].map(f=>`
+      <section class="face"><div class="row between"><h3>${names[f]}</h3><button class="square" data-spin="${f}" aria-label="Rotate ${names[f]}">${icon('rotate')}</button></div>
+        <p>${colors[f===0?5:f===3?2:0]} edge up</p><div class="grid" id="face${f}"></div>
+      </section>`).join('')}</div>
+    <div class="row between summary"><p id="valid" role="status"></p><button class="primary" id="solve">Solve cube ${icon('arrow')}</button></div>`,'workspace')
+  if(rescan)$('#restart').innerHTML=icon('left')+'Back to scan'
+  $('#restart').onclick=rescan||home
+  function refresh(){
+    state=parts.join('')
+    const counts=colors.map((_,i)=>state.split(i).length-1)
+    $('.swatches').innerHTML=colors.map((name,c)=>`<button aria-label="${name}" aria-pressed="${c===selected}" data-c="${c}"><b style="background:${palette[c]}"></b><span>${name}</span><small class="${counts[c]===9?'':'bad'}">${counts[c]}/9</small></button>`).join('')
+    document.querySelectorAll('[data-c]').forEach(btn=>btn.onclick=()=>{selected=+btn.dataset.c;refresh()})
+    $('#valid').textContent=counts.every(n=>n===9)?'9 stickers of each color.':'Each color needs exactly 9 stickers.'
+    $('#solve').disabled=counts.some(n=>n!==9)
+    parts.forEach((part,f)=>{
+      const holder=$('#face'+f)
+      holder.innerHTML=[...part].map((v,i)=>`<button style="background:${palette[v]}" aria-label="${names[f]} ${i+1}, ${colors[v]}" ${i===4?'disabled':''}></button>`).join('')
+      ;[...holder.children].forEach((btn,i)=>btn.onclick=()=>{
+        parts[f]=part.slice(0,i)+selected+part.slice(i+1)
+        refresh()
+      })
+    })
+  }
+  refresh()
+  document.querySelectorAll('[data-spin]').forEach(btn=>btn.onclick=()=>{
+    const i=btn.dataset.spin
+    parts[i]=rotate(parts[i])
+    refresh()
+  })
+  $('#solve').onclick=()=>{
+    const results=orient(state)
+    if(!results.length){
+      $('#valid').textContent='This cube is impossible. Check the stickers, especially red and orange, and the face positions.'
+    }else if(results.length>1){
+      $('#valid').textContent='Multiple orientations fit these colors. Rotate the faces to match the indicated top edges.'
+    }else if(results[0]!==state){
+      parts.splice(0,6,...results[0].match(/.{9}/g))
+      refresh()
+      $('#valid').textContent='We rotated the faces to fit. Check them, then select Solve cube again.'
+    }else if(state===solved){
+      $('#valid').textContent='This cube is already solved!'
+    }else solve(state,source)
+  }
+}
+const historyKey='rubrix.history.1'
+let records=[]
+try{
+  const stored=JSON.parse(localStorage.getItem(historyKey))
+  if(Array.isArray(stored))records=stored.filter(r=>Array.isArray(r?.list)&&Number.isInteger(r.id)&&['Camera','Video','Manual','Demo'].includes(r.source)&&/^[0-5]{54}$/.test(r.state)&&r.list.every(m=>/^[URFDLB]['2]?$/.test(m))&&Number.isInteger(r.step)&&r.step>=0&&r.step<=r.list.length)
+}catch{}
+function persist(){
+  try{localStorage.setItem(historyKey,JSON.stringify(records))}
+  catch{toast('Storage unavailable. History will last until this tab closes.')}
+}
+function save(record){
+  records=[record,...records.filter(r=>r.id!==record.id)]
+  persist()
+}
+function historyList(){
+  modal('Solve history',`<p>Saved in this browser on this device.</p><div class="historyList">${records.map((r,i)=>`<div class="row historyItem">
+    <button data-open="${i}">${grid(r.state.slice(18,27))}<span><strong>${r.source} · ${r.list.length} moves</strong><small>${new Date(r.id).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small></span>
+    <em>${r.complete?'Solved':r.step+' / '+r.list.length}</em></button>
+    <button class="square" data-delete="${i}" aria-label="Delete solve">${icon('trash',17)}</button></div>`).join('')||'<div class="empty">'+icon('history',38)+'<h3>No solves yet</h3><p>Your first solution will appear here.</p></div>'}</div>`)
+  dialog.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>playback(records[btn.dataset.open]))
+  dialog.querySelectorAll('[data-delete]').forEach(btn=>btn.onclick=()=>{
+    const i=+btn.dataset.delete
+    modal('Delete this solve?',`<p>This removes the solution and its progress from this browser.</p><div class="row"><button class="outline" id="cancel">Cancel</button><button class="primary" id="remove">Delete solve</button></div>`)
+    $('#cancel').onclick=historyList
+    $('#remove').onclick=()=>{records.splice(i,1);persist();historyList()}
+  })
+}
+function playback(record){
+  const {state,list}=record
+  const states=[state]
+  list.forEach(m=>states.push(apply(states.at(-1),m)))
+  let index=record.step,busy=false,running=false,timeout,alive=true,follow=false
+  page(`<div class="row between"><button class="link" id="new">${icon('left')} New solve</button>
+    <button class="outline" id="restart">${icon('reset',17)}Restart</button></div>
+    <div class="player"><div class="display"><div class="stage"></div>
+      <div class="hint"><button id="follow" aria-pressed="false">${icon('box',18)}Follow face</button><i></i><button class="link" id="center">${icon('reset',16)}Reset view</button></div></div>
+    <section class="controls">
+      <div class="row between"><strong id="count"></strong><select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+      <div class="progress"><div></div></div>
+      <div id="instruction" aria-live="polite"></div>
+      <div class="row transport"><button id="prev" aria-label="Previous move" class="outline">${icon('left')}</button><button id="play" class="outline"></button><button id="next" class="primary"></button></div>
+      <div class="moves"></div>
+    </section></div>
+    <p class="orientation"><b style="background:white"></b> White on top <b style="background:${palette[2]}"></b> Green facing you</p>`,'workspace')
+  $('.stage').append(view.element)
+  view.reset()
+  function setFollow(value){
+    follow=value
+    $('#follow').setAttribute('aria-pressed',String(value))
+    if(follow)view.focus(faces.indexOf(list[index][0]))
+    else view.reset()
+  }
+  $('#center').onclick=()=>setFollow(false)
+  $('#follow').onclick=()=>setFollow(!follow)
+  $('#new').onclick=home
+  const pause=()=>{
+    clearTimeout(timeout)
+    running=false
+    $('#play').innerHTML=icon('play',15)+'Play'
+  }
+  pausePlayback=pause
+  function show(){
+    busy=false
+    view.paint(states[index])
+    const move=list[index], f=move?faces.indexOf(move[0]):-1
+    $('#follow').disabled=!move
+    if(follow)setFollow(!!move)
+    const double=move?.endsWith('2'), reverse=move?.endsWith("'")
+    $('#count').textContent=move?`Move ${index+1} of ${list.length}`:'All moves complete'
+    $('.progress div').style.width=(100*index/list.length)+'%'
+    $('#instruction').innerHTML=move?`
+      <div class="row"><div class="notation">${move}</div><h2>${names[f]} face</h2><b style="background:${palette[f]}"></b></div>
+      <p>Look at the ${colors[f].toLowerCase()} center. Turn that face <strong>${double?'180° (a half turn)':reverse?'90° counterclockwise':'90° clockwise'}</strong>.</p>`:`
+      <div class="row"><div class="notation">${icon('check',32)}</div><h2>Cube solved!</h2></div>
+      <p>You completed all ${list.length} moves. You can replay the solution from History.</p>`
+    $('#prev').disabled=index===0
+    $('#play').disabled=!move
+    $('#next').innerHTML=(move?'Next move':'New solve')+icon('arrow')
+    $('.moves').innerHTML=list.map((m,i)=>`<button data-jump="${i}" class="${i===index?'active':i<index?'done':''}" aria-label="Go to move ${i+1}">${m}</button>`).join('')
+    document.querySelectorAll('[data-jump]').forEach(btn=>btn.onclick=()=>jump(+btn.dataset.jump))
+    if(record.step!==index){
+      record.step=index
+      if(index===list.length)record.complete=true
+      if(records.includes(record))save(record)
+    }
+    if(!move)pause()
+  }
+  function jump(i){
+    pause()
+    index=i
+    show()
+  }
+  async function advance(delta){
+    if(busy||index+delta<0||index+delta>list.length)return
+    busy=true
+    const move=delta>0?list[index]:inverse(list[index-1])
+    const ok=await view.animate(move,(move.endsWith('2')?1100:820)/+$('#speed').value)
+    if(!ok||!alive)return
+    index+=delta
+    show()
+    if(running)timeout=setTimeout(()=>advance(1),1450/+$('#speed').value)
+  }
+  $('#prev').onclick=()=>{pause();advance(-1)}
+  $('#next').onclick=()=>{pause();if(index<list.length)advance(1);else home()}
+  $('#restart').onclick=()=>{setFollow(false);jump(0)}
+  $('#play').onclick=()=>{
+    if(running)return pause()
+    running=true
+    $('#play').innerHTML=icon('pause',15)+'Pause'
+    advance(1)
+  }
+  function key(e){
+    if(dialog.open||e.target.tagName==='SELECT')return
+    if(e.key==='ArrowRight'&&index<list.length)$('#next').click()
+    if(e.key==='ArrowLeft')$('#prev').click()
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('#play').click()}
+  }
+  document.addEventListener('keydown',key)
+  closePage=()=>{alive=false;pausePlayback=null;clearTimeout(timeout);document.removeEventListener('keydown',key);view.paint(states[index])}
+  pause()
+  show()
+}

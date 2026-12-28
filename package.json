@@ -1,0 +1,16 @@
+{
+  "name": "rubrix-solver",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wasm": "asc assembly/engine.ts -o src/solver.wasm -O3 --runtime stub",
+    "dev": "npm run wasm && vite",
+    "start": "npm run dev -- --open",
+    "build": "npm run wasm && vite build --base=./ && node bundle.js",
+    "preview": "vite preview",
+    "test:browser": "npm run build && node tests/browser.js",
+    "test": "npm run wasm && node --test tests/*.test.js"
+  },
+  "dependencies": {"three": "0.187.0"},
+  "devDependencies": {"assemblyscript":"0.28.21","vite":"8.4.1","playwright":"1.65.2"}
+}
