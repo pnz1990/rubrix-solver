@@ -66,8 +66,8 @@ dialog .square{border:0;box-shadow:none}
 .guideSteps,.swatches{grid-template-columns:repeat(6,1fr)}
 .guideSteps{margin:24px auto;font-size:12px;text-align:center;gap:4px;font-weight:bold}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#151a27;padding:3px;width:46px;aspect-ratio:1;border-radius:6px;flex-shrink:0}
-.grid b{border-radius:2px}
-.guideSteps .grid{margin:0 auto 9px}
+.pattern{display:block;width:46px;height:46px;flex-shrink:0}
+.guideSteps .pattern{margin:0 auto 9px}
 .loading{height:6px;background:#d5dfff;overflow:hidden;border-radius:6px}
 .loading:after{content:"";display:block;height:100%;width:40%;background:var(--blue);animation:load .6s alternate infinite ease-in-out}
 @keyframes load{to{transform:translateX(150%)}}
@@ -209,7 +209,7 @@ dialog .square{border:0;box-shadow:none}
   dialog{padding:20px}
   .guideSteps{grid-template-columns:repeat(3,1fr);row-gap:15px}
   .historyItem>button:first-child{gap:9px;font-size:14px}
-  .historyItem .grid{width:35px}
+  .historyItem .pattern{width:35px;height:35px}
 }
 @media(max-width:400px){
   nav{gap:11px}
@@ -229,10 +229,9 @@ dialog .square{border:0;box-shadow:none}
 .size-icon i{border-radius:1px;background:currentColor}
 .grid.two{grid-template-columns:repeat(2,1fr)}
 .patterns{display:flex;justify-content:center;align-items:center;gap:10px;color:#4f5666}
-#instruction .grid b{width:auto;height:auto;border-radius:3px}
 @media(max-width:760px){
   .patterns{font-size:14px;gap:7px}
-  .patterns .grid{width:37px}
+  .patterns .pattern{width:37px;height:37px}
   .size-picker{margin-bottom:15px}
 }
 

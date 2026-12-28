@@ -1,3 +1,4 @@
+import './zoom.js'
 import {lesson} from './lesson.js'
 import SolverWorker from './worker.js?worker&inline'
 import {icon,illustration} from './icons.js'
@@ -97,8 +98,13 @@ function guide(){
     <div class="row"><button id="got" class="primary">Got it</button></div>`)
   $('#got').onclick=()=>dialog.close()
 }
+// Draw the pattern as an image. Dark mode extensions recolor page backgrounds,
+// which would turn white stickers black.
 function grid(value){
-  return `<span class="grid ${value.length===4?'two':''}">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
+  const n=Math.sqrt(value.length),cell=48/n
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 54"><rect width="54" height="54" rx="7" fill="#151a27"/>${[...value].map((x,i)=>
+    `<rect x="${4+i%n*cell}" y="${4+Math.floor(i/n)*cell}" width="${cell-2}" height="${cell-2}" rx="2.5" fill="${palette[x]}"/>`).join('')}</svg>`
+  return `<img class="pattern" alt="${[...value].map(x=>colors[x].toLowerCase()).join(', ')}" src="data:image/svg+xml,${encodeURIComponent(svg)}">`
 }
 function scan(input,previous,preferPlayer=false){
   page('','scan')

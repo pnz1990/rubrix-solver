@@ -1,6 +1,7 @@
 import {canvasRenderer} from './canvas.js'
 import * as T from 'three/webgpu'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {pageScale} from './zoom.js'
 import {faces,normals,palette,stickers,cornerIndices,sizeOf} from './cube.js'
 
 // Molded tiles with broad curved corners, a narrow bevel and a gently lit face.
@@ -161,7 +162,7 @@ export function createView(){
     const gpu=new T.WebGPURenderer({alpha:true,antialias:true,forceWebGL:!navigator.gpu})
     await gpu.init()
     renderer=gpu
-    renderer.setPixelRatio(Math.max(1.5,Math.min(devicePixelRatio,2)))
+    renderer.setPixelRatio(Math.max(1.5,Math.min(devicePixelRatio*pageScale(),2)))
     element.dataset.backend=gpu.backend.isWebGPUBackend?'WebGPU':'WebGL2'
     element.appendChild(gpu.domElement)
     resize()
