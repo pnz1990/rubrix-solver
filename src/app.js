@@ -1,12 +1,15 @@
 import SolverWorker from './worker.js?worker&inline'
 import {icon,illustration} from './icons.js'
-import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate} from './cube.js'
+import {sample,faces,names,colors,palette,apply,inverse,solved,orient,rotate,pocket,sizeOf,splitFaces,isSolved,scanOrder} from './cube.js'
 import {createView} from './view.js'
 import {openScanner} from './scan.js'
 
 const $=s=>document.querySelector(s)
 const main=$('main'),dialog=$('dialog'),file=$('#file')
 const view=createView()
+let size=3
+const sizeLabel=n=>n+'×'+n
+const forSize=state=>size===2?pocket(state):state
 let closePage=()=>{},toastTimer,request=0,worker,pausePlayback
 function toast(message){
   $('#toast').textContent=message
@@ -42,8 +45,11 @@ const steps=[['Film all six faces','Show each side in one video.'],['Check the c
 function home(){
   page(`<div class="hero">
     <section class="intro">
+      <div class="size-picker" role="group" aria-label="Cube size">
+        ${[3,2].map(n=>`<button data-size="${n}" aria-pressed="${size===n}"><span class="size-icon" style="--n:${n}" aria-hidden="true">${'<i></i>'.repeat(n*n)}</span>${sizeLabel(n)}</button>`).join('')}
+      </div>
       <h1>Solve your cube<span>.</span></h1>
-      <p class="lead">Upload a video of your 3×3 cube and get a step-by-step 3D solution.</p>
+      <p class="lead">${size===2?'Film your 2×2 from the front, right, back, left, top, then bottom.':'Upload a video of your 3×3 cube and get a step-by-step 3D solution.'}</p>
       <div class="drop">
         <div class="cloud">${icon('cloud',33)}</div>
         <h3>Drop your video here</h3>
@@ -60,8 +66,13 @@ function home(){
   <section class="steps">${steps.map(([title,description],i)=>`<div class="step">${illustration(i)}<div><h3>${title}</h3><p>${description}</p></div></div>`).join(icon('arrow',24))}</section>`,'home')
   $('.stage').append(view.element)
   view.reset()
-  view.paint(sample)
-  $('#demo').onclick=()=>solve(sample,'Demo')
+  view.paint(forSize(sample))
+  document.querySelectorAll('.size-picker button').forEach(btn=>btn.onclick=()=>{
+    size=Number(btn.dataset.size)
+    home()
+    document.querySelector(`.size-picker [data-size="${size}"]`).focus({preventScroll:true})
+  })
+  $('#demo').onclick=()=>solve(forSize(sample),'Demo')
   const drop=$('.drop')
   drop.onclick=e=>{if(!e.target.closest('#camera'))file.click()}
   $('#camera').onclick=()=>scan(null)
@@ -74,23 +85,24 @@ function home(){
   }
 }
 function guide(){
-  modal('Filming guide',`
-    <p>Use a standard 3×3 cube in bright, even light. Start with white on top and green facing you.</p>
-    <div class="guideSteps">${['Front','Right','Back','Left','Top','Bottom'].map((n,i)=>`<div>${grid(String([2,1,5,4,0,3][i]).repeat(9))}${i+1}. ${n}</div>`).join('')}</div>
-    <ol><li>Fill most of the frame with one square face. Hold it steady for about two seconds.</li>
-    <li>Rotate the whole cube to show the four side faces, keeping white on top. Keep your fingers off the stickers.</li>
-    <li>Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge. Keep all layers fixed.</li></ol>
-    <p>You can also skip the video and enter all 54 colors by hand.</p>
+  const small=size===2
+  modal(sizeLabel(size)+' filming guide',`
+    <p>${small?'Start with any face toward you. Remember the top and front patterns as your reference. A 2×2 has no centers, so the order matters.':'Use a standard 3×3 cube in bright, even light. Start with white on top and green facing you.'}</p>
+    <div class="guideSteps">${scanOrder.map((f,i)=>`<div>${grid(small?splitFaces(pocket(sample))[f]:String(f).repeat(9))}${i+1}. ${names[f]}</div>`).join('')}</div>
+    <ol><li>Fill most of the frame with one square face. Hold each face steady for about two seconds.${small?' The colors shown are examples.':''}</li>
+    <li>Turn the whole cube left a quarter turn each time to show the right, back and left faces. Keep ${small?'the same face':'white'} on top.</li>
+    <li>${small?'Return to the front and tilt the top toward you. Return to the front again and tilt the bottom toward you.':'Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge.'} Keep all layers fixed.</li></ol>
+    <p>You can also enter all ${6*size*size} stickers by hand.</p>
     <div class="row"><button id="manual" class="outline">Enter colors</button><button id="got" class="primary">Got it</button></div>`)
   $('#got').onclick=()=>dialog.close()
-  $('#manual').onclick=()=>review(solved)
+  $('#manual').onclick=()=>review(forSize(solved))
 }
 function grid(value){
-  return `<span class="grid">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
+  return `<span class="grid ${value.length===4?'two':''}">${[...value].map(x=>`<b style="background:${palette[x]}"></b>`).join('')}</span>`
 }
 function scan(input,previous){
   page('','scan')
-  closePage=openScanner({main,input,home,previous,grid,toast,manual:()=>review(solved),
+  closePage=openScanner({size,main,input,home,previous,grid,toast,manual:()=>review(forSize(solved)),
     review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
 }
 function solve(state,source){
@@ -113,14 +125,14 @@ function solve(state,source){
 home()
 
 function review(state,source='Manual',rescan){
-  const parts=state.match(/.{9}/g)
+  const parts=splitFaces(state), count=size*size
   let selected=0
   page(`<div class="row between"><h2>Review colors</h2><button class="outline" id="restart">${icon('reset')}Start over</button></div>
     <p class="explain">Choose a color, then tap a sticker to change it. Rotate each face to match its top edge.</p>
     <div class="swatches"></div>
-    <div class="editor">${[2,1,5,4,0,3].map(f=>`
+    <div class="editor">${scanOrder.map(f=>`
       <section class="face"><div class="row between"><h3>${names[f]}</h3><button class="square" data-spin="${f}" aria-label="Rotate ${names[f]}">${icon('rotate')}</button></div>
-        <p>${colors[f===0?5:f===3?2:0]} edge up</p><div class="grid" id="face${f}"></div>
+        <p>${size===2?names[f===0?5:f===3?2:0]:colors[f===0?5:f===3?2:0]} edge up</p><div class="grid ${size===2?'two':''}" id="face${f}"></div>
       </section>`).join('')}</div>
     <div class="row between summary"><p id="valid" role="status"></p><button class="primary" id="solve">Solve cube ${icon('arrow')}</button></div>`,'workspace')
   if(rescan)$('#restart').innerHTML=icon('left')+'Back to scan'
@@ -128,10 +140,10 @@ function review(state,source='Manual',rescan){
   function refresh(){
     state=parts.join('')
     const counts=colors.map((_,i)=>state.split(i).length-1)
-    $('.swatches').innerHTML=colors.map((name,c)=>`<button aria-label="${name}" aria-pressed="${c===selected}" data-c="${c}"><b style="background:${palette[c]}"></b><span>${name}</span><small class="${counts[c]===9?'':'bad'}">${counts[c]}/9</small></button>`).join('')
+    $('.swatches').innerHTML=colors.map((name,c)=>`<button aria-label="${name}" aria-pressed="${c===selected}" data-c="${c}"><b style="background:${palette[c]}"></b><span>${name}</span><small class="${counts[c]===count?'':'bad'}">${counts[c]}/${count}</small></button>`).join('')
     document.querySelectorAll('[data-c]').forEach(btn=>btn.onclick=()=>{selected=+btn.dataset.c;refresh()})
-    $('#valid').textContent=counts.every(n=>n===9)?'9 stickers of each color.':'Each color needs exactly 9 stickers.'
-    $('#solve').disabled=counts.some(n=>n!==9)
+    $('#valid').textContent=counts.every(n=>n===count)?count+' stickers of each color.':'Each color needs exactly '+count+' stickers.'
+    $('#solve').disabled=counts.some(n=>n!==count)
     parts.forEach((part,f)=>{
       const holder=$('#face'+f)
       holder.innerHTML=[...part].map((v,i)=>`<button style="background:${palette[v]}" aria-label="${names[f]} ${i+1}, ${colors[v]}" ${i===4?'disabled':''}></button>`).join('')
@@ -154,10 +166,10 @@ function review(state,source='Manual',rescan){
     }else if(results.length>1){
       $('#valid').textContent='Multiple orientations fit these colors. Rotate the faces to match the indicated top edges.'
     }else if(results[0]!==state){
-      parts.splice(0,6,...results[0].match(/.{9}/g))
+      parts.splice(0,6,...splitFaces(results[0]))
       refresh()
       $('#valid').textContent='We rotated the faces to fit. Check them, then select Solve cube again.'
-    }else if(state===solved){
+    }else if(isSolved(state)){
       $('#valid').textContent='This cube is already solved!'
     }else solve(state,source)
   }
@@ -166,7 +178,7 @@ const historyKey='rubrix.history.1'
 let records=[]
 try{
   const stored=JSON.parse(localStorage.getItem(historyKey))
-  if(Array.isArray(stored))records=stored.filter(r=>Array.isArray(r?.list)&&Number.isInteger(r.id)&&['Camera','Video','Manual','Demo'].includes(r.source)&&/^[0-5]{54}$/.test(r.state)&&r.list.every(m=>/^[URFDLB]['2]?$/.test(m))&&Number.isInteger(r.step)&&r.step>=0&&r.step<=r.list.length)
+  if(Array.isArray(stored))records=stored.filter(r=>Array.isArray(r?.list)&&Number.isInteger(r.id)&&['Camera','Video','Manual','Demo'].includes(r.source)&&/^(?:[0-5]{54}|[0-5]{24})$/.test(r.state)&&r.list.every(m=>/^[URFDLB]['2]?$/.test(m))&&Number.isInteger(r.step)&&r.step>=0&&r.step<=r.list.length)
 }catch{}
 function persist(){
   try{localStorage.setItem(historyKey,JSON.stringify(records))}
@@ -178,7 +190,7 @@ function save(record){
 }
 function historyList(){
   modal('Solve history',`<p>Saved in this browser on this device.</p><div class="historyList">${records.map((r,i)=>`<div class="row historyItem">
-    <button data-open="${i}">${grid(r.state.slice(18,27))}<span><strong>${r.source} · ${r.list.length} moves</strong><small>${new Date(r.id).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small></span>
+    <button data-open="${i}">${grid(splitFaces(r.state)[2])}<span><strong>${sizeLabel(sizeOf(r.state))} · ${r.source} · ${r.list.length} moves</strong><small>${new Date(r.id).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</small></span>
     <em>${r.complete?'Solved':r.step+' / '+r.list.length}</em></button>
     <button class="square" data-delete="${i}" aria-label="Delete solve">${icon('trash',17)}</button></div>`).join('')||'<div class="empty">'+icon('history',38)+'<h3>No solves yet</h3><p>Your first solution will appear here.</p></div>'}</div>`)
   dialog.querySelectorAll('[data-open]').forEach(btn=>btn.onclick=()=>playback(records[btn.dataset.open]))
@@ -191,6 +203,7 @@ function historyList(){
 }
 function playback(record){
   const {state,list}=record
+  size=sizeOf(state)
   const states=[state]
   list.forEach(m=>states.push(apply(states.at(-1),m)))
   let index=record.step,busy=false,running=false,timeout,alive=true,follow=false
@@ -205,7 +218,7 @@ function playback(record){
       <div class="row transport"><button id="prev" aria-label="Previous move" class="outline">${icon('left')}</button><button id="play" class="outline"></button><button id="next" class="primary"></button></div>
       <div class="moves"></div>
     </section></div>
-    <p class="orientation"><b style="background:white"></b> White on top <b style="background:${palette[2]}"></b> Green facing you</p>`,'workspace')
+    ${size===2?'<div class="patterns"></div>':`<p class="orientation"><b style="background:white"></b> White on top <b style="background:${palette[2]}"></b> Green facing you</p>`}`,'workspace')
   $('.stage').append(view.element)
   view.reset()
   function setFollow(value){
@@ -226,6 +239,8 @@ function playback(record){
   function show(){
     busy=false
     view.paint(states[index])
+    const current=splitFaces(states[index])
+    if(size===2)$('.patterns').innerHTML=`Hold to match ${grid(current[0])} Top ${grid(current[2])} Front`
     const move=list[index], f=move?faces.indexOf(move[0]):-1
     $('#follow').disabled=!move
     if(follow)setFollow(!!move)
@@ -233,8 +248,8 @@ function playback(record){
     $('#count').textContent=move?`Move ${index+1} of ${list.length}`:'All moves complete'
     $('.progress div').style.width=(100*index/list.length)+'%'
     $('#instruction').innerHTML=move?`
-      <div class="row"><div class="notation">${move}</div><h2>${names[f]} face</h2><b style="background:${palette[f]}"></b></div>
-      <p>Look at the ${colors[f].toLowerCase()} center. Turn that face <strong>${double?'180° (a half turn)':reverse?'90° counterclockwise':'90° clockwise'}</strong>.</p>`:`
+      <div class="row"><div class="notation">${move}</div><h2>${names[f]} face</h2>${size===2?grid(current[f]):`<b style="background:${palette[f]}"></b>`}</div>
+      <p>${size===2?'Look directly at the '+names[f].toLowerCase()+' face.':'Look at the '+colors[f].toLowerCase()+' center.'} Turn that face <strong>${double?'180° (a half turn)':reverse?'90° counterclockwise':'90° clockwise'}</strong>.</p>`:`
       <div class="row"><div class="notation">${icon('check',32)}</div><h2>Cube solved!</h2></div>
       <p>You completed all ${list.length} moves. You can replay the solution from History.</p>`
     $('#prev').disabled=index===0

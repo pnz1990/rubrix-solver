@@ -1,7 +1,7 @@
 import {canvasRenderer} from './canvas.js'
 import * as T from 'three/webgpu'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
-import {faces,normals,palette,stickers} from './cube.js'
+import {faces,normals,palette,stickers,cornerIndices,sizeOf} from './cube.js'
 
 // Molded tiles with broad curved corners, a narrow bevel and a gently lit face.
 function tileGeometry(){
@@ -47,6 +47,7 @@ export function createView(){
   for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
     const block=new T.Mesh(body,plastic)
     block.position.set(x,y,z)
+    block.userData.origin=block.position.clone()
     root.add(block)
     cubies.push(block)
     stickers.forEach(({p,n},i)=>{
@@ -106,16 +107,25 @@ export function createView(){
     if(layer.children.length)root.add(...layer.children.slice())
     layer.rotation.set(0,0,0)
   }
+  const pocketTiles=cornerIndices.map(i=>tiles[i])
   function paint(state){
     clear()
-    tiles.forEach((s,i)=>s.material=mats[state[i]])
+    const small=sizeOf(state)===2
+    for(const block of cubies){
+      block.visible=!small||block.children.length===3
+      block.scale.setScalar(small?1.5:1)
+      block.position.copy(block.userData.origin).multiplyScalar(small ? .75 : 1)
+    }
+    element.dataset.size=sizeOf(state)
+    const visibleTiles=small?pocketTiles:tiles
+    visibleTiles.forEach((s,i)=>s.material=mats[state[i]])
     render()
   }
   function animate(move,duration){
     clear()
     const axis=new T.Vector3(...normals[faces.indexOf(move[0])])
     const angle=(move.endsWith("'")?1:move.endsWith('2')?-2:-1)*Math.PI/2
-    for(const obj of cubies)if(obj.position.dot(axis)>.9)layer.add(obj)
+    for(const obj of cubies)if(obj.visible && obj.position.dot(axis)>.5)layer.add(obj)
     const start=performance.now()
     return new Promise(resolve=>{
       animation=resolve

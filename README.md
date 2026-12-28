@@ -1,6 +1,15 @@
 # Rubrix
 
-[Open Rubrix](https://pnz1990.github.io/rubrix-solver/) to solve a 3×3 cube from video. For offline use, save the [standalone HTML file](https://pnz1990.github.io/rubrix-solver/Rubrix.html) and open it in a modern desktop browser. Everything needed for a solve is embedded. Use **Try demo** for a practice walkthrough. For camera access, grant permission when prompted. If local files cannot access your camera, run `npm start` and open the localhost URL.
+[Open Rubrix](https://pnz1990.github.io/rubrix-solver/) to solve a 2×2 or 3×3 cube from video. For offline use, save the [standalone HTML file](https://pnz1990.github.io/rubrix-solver/Rubrix.html) and open it in a modern desktop browser. Everything needed for a solve is embedded. Use **Try demo** for a practice walkthrough. For camera access, grant permission when prompted. If local files cannot access your camera, run `npm start` and open the localhost URL.
+
+## Film a 2×2 cube
+
+Select **2×2** before uploading a video or using the camera. Use a cube with white opposite yellow, green opposite blue, and red opposite orange. A 2×2 has no fixed centers. Start in any orientation and keep all layers fixed while filming.
+
+1. Show the front, right, back, then left face, turning the whole cube left a quarter turn each time. Keep the same face on top. Hold each view steady for about two seconds.
+2. Return to your starting view, then tilt the top toward the camera. Return to the starting view again and tilt the bottom toward the camera.
+3. Check the four stickers on each face. Use the timeline and corner handles to adjust a frame, or correct the colors by hand. Each color appears four times.
+4. When solving, match the top and front patterns shown below the 3D cube. The small grid beside each instruction shows the face just before the turn.
 
 ## Film a standard 3×3 cube
 
@@ -12,7 +21,7 @@
 
 ## Solve and replay
 
-Keep white on top and green toward you. Clockwise and counterclockwise are relative to looking directly at the named face. The 3D animation shows how to turn it. Enable **Follow face** to see each active face head-on. Use the arrow keys to step, click a specific move to jump to its start, or press Play. Restart restores the original scramble.
+For 3×3, keep white on top and green toward you. Clockwise and counterclockwise are relative to looking directly at the named face. The 3D animation shows how to turn it. Enable **Follow face** to see each active face head-on. Use the arrow keys to step, click a specific move to jump to its start, or press Play. Restart restores the original scramble.
 
 History stores the starting colors, moves and progress in browser local storage. Completed and unfinished solves are resumable. No recordings are saved. Storage may be temporary in private tabs or scoped to the exact path of the file.
 
@@ -22,10 +31,10 @@ Use Node 22.12+ and run `npm ci` once. The scripts compile AssemblyScript before
 
 - `npm start` starts Vite and opens the browser.
 - `npm run build` produces the static site in `dist/` and a portable `Rubrix.html` in this folder.
-- `npm test` checks inverses, impossible states, orientation recovery, 100 scrambles, and off-center noisy frame samples.
-- `npm run test:browser` exercises the standalone file and a generated WebM in Playwright with Chromium installed.
+- `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and off-center noisy frame samples.
+- `npm run test:browser` exercises the standalone file and generated videos of both sizes in Playwright with Chromium installed.
 
-Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and performs a two-phase search. Solutions are verified against the sticker model before playback. The solver does not optimize for fewest moves. Frame detection uses regular grid contrast and color matching, so motion blur, tinted light, glare, fingers and nonstandard color layouts can affect recognition.
+Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves. Frame detection uses regular grid contrast and color matching, so motion blur, tinted light, glare, fingers and nonstandard color layouts can affect recognition.
 
 ## GitHub Pages
 

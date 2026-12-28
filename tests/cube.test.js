@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {apply,moves,run,inverse,solved,sample,orient,parse,rotate,palette} from '../src/cube.js'
+import {apply,moves,run,inverse,solved,sample,orient,parse,rotate,palette,pocket,isSolved,splitFaces,scanOrder} from '../src/cube.js'
 import {createEngine} from '../src/engine.js'
-import {detect,readFace} from '../src/vision.js'
+import {detect,readFace,selectPocketFrames} from '../src/vision.js'
 
 const solve=await createEngine(readFileSync('src/solver.wasm'))
 test('all turns invert and have the expected cycle length',()=>{
@@ -40,12 +40,13 @@ test('100 deterministic scrambles solve',()=>{
   }
 })
 function makeFrame(face,side,dx,dy){
+  const n=Math.sqrt(face.length)
   const width=420,height=280,data=new Uint8ClampedArray(width*height*4)
   const rgb=palette.map(color=>color.slice(1).match(/../g).map(x=>parseInt(x,16)))
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const u=3*((x-dx-width/2)/side+.5),v=3*((y-dy-height/2)/side+.5)
-    const i=3*Math.floor(v)+Math.floor(u)
-    const c=u<0||u>=3||v<0||v>=3?[160,148,181]:
+    const u=n*((x-dx-width/2)/side+.5),v=n*((y-dy-height/2)/side+.5)
+    const i=n*Math.floor(v)+Math.floor(u)
+    const c=u<0||u>=n||v<0||v>=n?[160,148,181]:
       u%1<.05||u%1>.95||v%1<.05||v%1>.95?[18,18,19]:rgb[face[i]]
     for(let j=0;j<3;j++) data[4*(y*width+x)+j]=.87*c[j]+Math.sin(x*24+y*3)*7
   }
@@ -63,4 +64,45 @@ test('detects all six faces in noisy frames and solves the reconstruction',()=>{
   const state=saved.map((s,f)=>readFace(s,f,saved.map(face=>face[4]))).join('')
   assert.equal(state,sample)
   assert.equal(run(state,solve(state)),solved)
+})
+test('2×2 solves with any starting corner, including whole-cube rotations',()=>{
+  const start=pocket(solved)
+  assert.equal(rotate('0123'),'2031')
+  assert.deepEqual(solve(run(start,['R',"L'"])),[])
+  for(const m of moves){
+    const state=apply(start,m)
+    assert.equal(solve(state).length,1)
+    assert.equal(apply(state,inverse(m)),start)
+    assert.equal(pocket(apply(sample,m)),apply(pocket(sample),m))
+  }
+  let seed=93
+  for(let t=0;t<150;t++){
+    const scramble=Array.from({length:25},()=>moves[(seed=seed*48271%2147483647)%18])
+    const state=run(start,scramble)
+    const solution=solve(state)
+    assert.ok(solution.length<=11)
+    assert.ok(isSolved(run(state,solution)))
+  }
+})
+test('2×2 rejects twisted, duplicated and impossible corners',()=>{
+  const initial=pocket(solved)
+  for(const ids of [[3,4,9],[0,1,5],[3,4],[7,17],[14,15,16]]){
+    const state=[...initial]
+    ids.forEach((id,i)=>state[id]=initial[ids[(i+1)%ids.length]])
+    assert.equal(parse(state.join('')),null)
+    assert.throws(()=>solve(state.join('')))
+  }
+})
+test('2×2 scan finds ordered faces through noise, transitions and uneven timing',()=>{
+  const frames=[],state=pocket(sample)
+  for(const [k,f] of scanOrder.entries()){
+    const result=detect(makeFrame(splitFaces(state)[f],212-k*9,k*8-20,12-k*4),2)
+    assert.equal(readFace(result.rgb),splitFaces(state)[f])
+    for(let i=0;i<k+2;i++)frames.push(result)
+    frames.push({...result,rgb:result.rgb.map(()=>[247,33,38])})
+  }
+  const saved=[]
+  selectPocketFrames(frames).forEach((result,i)=>saved[scanOrder[i]]=readFace(result.rgb))
+  assert.equal(saved.join(''),state)
+  assert.ok(isSolved(run(state,solve(state))))
 })

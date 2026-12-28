@@ -41,15 +41,15 @@ class Table {
   size:i32
   stride:i32
   map:Uint16Array
-  constructor(count:i32,phase2:bool=false){
+  constructor(count:i32,stride:i32=18){
     this.size=count
-    this.stride=phase2?10:18
-    this.map=new Uint16Array(count*(phase2?10:18))
+    this.stride=stride
+    this.map=new Uint16Array(count*stride)
   }
   next(x:i32,m:i32):i32{return unchecked(this.map[x*this.stride+m])}
 }
 const twist=new Table(2187), flip=new Table(2048), slice=new Table(495)
-const cp=new Table(40320,true), ep=new Table(40320,true), sp=new Table(24,true)
+const cp=new Table(40320,10), ep=new Table(40320,10), sp=new Table(24,10)
 const twistDist=new Uint8Array(2187*495), flipDist=new Uint8Array(2048*495)
 const cpDist=new Uint8Array(40320*24), epDist=new Uint8Array(40320*24)
 function orientation(t:Table,n:i32,base:i32,offset:i32):void{
@@ -69,10 +69,10 @@ function permutation(t:Table,n:i32,offset:i32,subtract:i32):void{
   const temp=new Uint8Array(n)
   for(let x=0;x<t.size;x++){
     unpack(x,n)
-    for(let m=0;m<10;m++){
-      const p=actions[m]*40+offset
+    for(let m=0;m<t.stride;m++){
+      const p=(t.stride==10?actions[m]:m)*40+offset
       for(let i=0;i<n;i++)temp[i]=scratch[i32(data[p+i])-subtract]
-      t.map[x*10+m]=u16(encodePermutation(temp,0,n))
+      t.map[x*t.stride+m]=u16(encodePermutation(temp,0,n))
     }
   }
 }
@@ -159,5 +159,53 @@ export function solve():i32{
   for(let i=16;i<20;i++)pieces[i]-=8
   const corner=encodePermutation(pieces,0,8),edge=encodePermutation(pieces,8,8),mid=encodePermutation(pieces,16,4)
   for(let i=0;i<=18;i++)if(second(corner,edge,mid,i,-1,d))return i+d
+  return -1
+}
+
+// For 2x2, the down-back-left corner is fixed by color normalization.
+// The first nine moves are U, R, F and their powers. Prune on the distances
+// to solved in the separate permutation and orientation graphs.
+const pocketPerm=new Table(40320,9)
+const permDepth=new Uint8Array(40320), twistDepth=new Uint8Array(2187)
+let pocketReady=false
+function pocketDistances(table:Table,depth:Uint8Array):void{
+  depth.fill(255)
+  depth[0]=0
+  queue[0]=0
+  let end=1
+  for(let i=0;i<end;i++){
+    const x=queue[i]
+    for(let m=0;m<9;m++){
+      const y=table.next(x,m)
+      if(depth[y]==255){
+        depth[y]=depth[x]+1
+        queue[end++]=y
+      }
+    }
+  }
+}
+function searchPocket(p:i32,o:i32,left:i32,prev:i32,depth:i32):bool{
+  if(permDepth[p]>u8(left)||twistDepth[o]>u8(left))return false
+  if(left==0)return true
+  for(let m=0;m<9;m++){
+    if(m/3==prev)continue
+    if(searchPocket(pocketPerm.next(p,m),twist.next(o,m),left-1,m/3,depth+1)){
+      path[depth]=u8(m)
+      return true
+    }
+  }
+  return false
+}
+export function solvePocket():i32{
+  if(!pocketReady){
+    permutation(pocketPerm,8,0,0)
+    pocketDistances(pocketPerm,permDepth)
+    pocketDistances(twist,twistDepth)
+    pocketReady=true
+  }
+  const p=encodePermutation(data,720,8)
+  let o=0
+  for(let i=0;i<7;i++)o=o*3+data[728+i]
+  for(let d=0;d<=11;d++)if(searchPocket(p,o,d,-1,0))return d
   return -1
 }

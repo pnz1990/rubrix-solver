@@ -1,4 +1,4 @@
-import {moves,solved,run,apply,parse} from './cube.js'
+import {moves,solved,run,apply,parse,isSolved} from './cube.js'
 export async function createEngine(buffer){
   const {instance:{exports:e}}=await WebAssembly.instantiate(buffer,{env:{abort(){throw Error('Solver error')}}})
   const memory=new Uint8Array(e.memory.buffer)
@@ -8,7 +8,7 @@ export async function createEngine(buffer){
     const pieces=parse(state)
     if(!pieces)throw Error('Invalid cube')
     new Uint8Array(e.memory.buffer).set(pieces,e.input()+720)
-    const count=e.solve()
+    const count=state.length===24?e.solvePocket():e.solve()
     if(count<0)throw Error('No solution found')
     const list=Array.from(new Uint8Array(e.memory.buffer,e.output(),count),i=>moves[i])
     const result=[]
@@ -18,7 +18,7 @@ export async function createEngine(buffer){
         if(turns)result.push(m[0]+['','','2',"'"][turns])
       }else result.push(m)
     }
-    if(run(state,result)!==solved)throw Error('Solution verification failed')
+    if(!isSolved(run(state,result)))throw Error('Solution verification failed')
     return result
   }
 }

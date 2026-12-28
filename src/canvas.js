@@ -43,6 +43,7 @@ export function canvasRenderer(cubies){
       ctx.clearRect(0,0,w*2,h*2)
       const visible=[]
       for(const {block,axis,corners,sticker} of faces){
+        if(!block.visible)continue
         const normal=axis.clone().transformDirection(block.matrixWorld)
         const middle=axis.clone().multiplyScalar(.5).applyMatrix4(block.matrixWorld)
         if(normal.dot(camera.position.clone().sub(middle))<=0)continue

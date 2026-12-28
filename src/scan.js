@@ -1,8 +1,15 @@
-import {names,colors,palette} from './cube.js'
-import {detect,point,square,readFace,sampleFace,classify} from './vision.js'
+import {names,colors,palette,scanOrder as order} from './cube.js'
+import {detect,point,square,readFace,sampleFace,classify,selectPocketFrames} from './vision.js'
 import {icon} from './icons.js'
 
-const order=[2,1,5,4,0,3]
+const directions=[
+  'Return to the front, then tilt the top toward you.',
+  'Turn the whole cube left once to show the right face.',
+  'Start with any face. Remember this front and top.',
+  'Return to the front, then tilt the bottom toward you.',
+  'Keep the same top and turn left once more to show the left face.',
+  'Keep the same top and turn left again to show the back.'
+]
 const edge=f=>colors[f===0?5:f===3?2:0].toLowerCase()
 function wait(video,event,limit=5000){
   return new Promise((resolve,reject)=>{
@@ -18,9 +25,9 @@ function wait(video,event,limit=5000){
     video.addEventListener('error',end)
   })
 }
-export function openScanner({main,input,home,review,grid,toast,manual,previous}){
+export function openScanner({size,main,input,home,review,grid,toast,manual,previous}){
   const $=s=>main.querySelector(s)
-  const live=!input
+  const live=!input, small=size===2
   main.innerHTML=`
     <div class="row between"><h2>${live?'Scan with camera':'Scan video'}</h2><button class="outline" id="back">${icon('left')}Back</button></div>
     <div class="scanner">
@@ -29,7 +36,7 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
         <div class="row timeline" ${live?'hidden':''}><input type="range" min="0" value="0" step=".025" id="time" aria-label="Video frame"><output></output></div>
       </section>
       <section class="panel">
-        <h3 id="faceTitle">Find all six faces</h3><p id="notes">${live?'Show the green face first, with the white face on top.':'Looking for clear frames of each face.'}</p>
+        <h3 id="faceTitle">Find all six faces</h3><p id="notes">${live?(small?directions[2]:'Show the green face first, with the white face on top.'):'Looking for clear frames of each face.'}</p>
         <div class="choices"></div>
         <div class="row between" id="sample"></div>
         <div id="tools" hidden>
@@ -54,7 +61,7 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
   function draw(){
     const poly=q.map(p=>p.join(',')).join(' ')
     let lines=''
-    for(const d of [1/3,2/3]){
+    for(const d of (small?[.5]:[1/3,2/3])){
       lines+='<path d="M'+point(q,d,0)+' L'+point(q,d,1)+' M'+point(q,0,d)+' L'+point(q,1,d)+'"/>'
     }
     overlay.innerHTML=`<g fill="none" stroke="white" stroke-width="1.5"><polygon points="${poly}"/>${lines}</g>`+
@@ -82,12 +89,16 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
   function preview(){
     if(!ready||video.readyState<2)return
     const lastFrame=frame()
-    const rgb=sampleFace(lastFrame,q)
+    const rgb=sampleFace(lastFrame,q,size)
+    if(small){
+      $('#sample').innerHTML='<div>Live preview<small>Check all four stickers</small></div>'+grid(readFace(rgb))
+      return
+    }
     const detected=classify(rgb[4])
     $('#sample').innerHTML='<div>Live preview<small>'+ (detected===current?'Center matches': 'Check center · looks '+colors[detected].toLowerCase())+'</small></div>'+grid(readFace(rgb,current,centers()))
   }
   function update(){
-    $('.choices').innerHTML=order.map(f=>`<button data-face="${f}" aria-pressed="${f===current}" ${ready?'':'disabled'}>${saved[f]?grid(readFace(saved[f].rgb,f,centers())):'<i style="background:'+palette[f]+'"></i>'}${names[f]}${saved[f]?icon('check',14):''}</button>`).join('')
+    $('.choices').innerHTML=order.map(f=>`<button data-face="${f}" aria-pressed="${f===current}" ${ready?'':'disabled'}>${saved[f]?grid(readFace(saved[f].rgb,f,centers())):small?'<span>'+(order.indexOf(f)+1)+'</span>':'<i style="background:'+palette[f]+'"></i>'}${names[f]}${saved[f]?icon('check',14):''}</button>`).join('')
     main.querySelectorAll('[data-face]').forEach(btn=>btn.onclick=()=>select(+btn.dataset.face))
     $('#review').disabled=saved.includes(null)
   }
@@ -97,8 +108,8 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
   function select(f){
     current=f
     const item=saved[f]
-    $('#faceTitle').textContent=names[f]+' face · '+colors[f].toLowerCase()+' center'
-    $('#notes').textContent='Keep the '+edge(f)+' face at the upper edge. '+(live?'Hold the cube still.':'Scrub to the clearest view, then save any changes.')
+    $('#faceTitle').textContent=small?(order.indexOf(f)+1)+' of 6 · '+names[f]+' face':names[f]+' face · '+colors[f].toLowerCase()+' center'
+    $('#notes').textContent=(small?directions[f]+' ':'Keep the '+edge(f)+' face at the upper edge. ')+(live?'Hold the cube still.':'Scrub to the clearest view, then save any changes.')
     $('#capture').innerHTML=icon('video',18)+(item?'Update':'Save')+' '+names[f].toLowerCase()+' face'
     q=item?structuredClone(item.quad):square(w/2,h/2,.76*Math.min(w,h))
     if(!live){
@@ -117,7 +128,7 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
   }
   $('#capture').onclick=()=>{
     if(video.seeking||video.readyState<2)return toast('Wait for the frame to load.')
-    const rgb=sampleFace(frame(),q)
+    const rgb=sampleFace(frame(),q,size)
     saved[current]={rgb,quad:structuredClone(q),t:video.currentTime}
     const next=order.find(f=>!saved[f])
     if(next!==undefined)select(next)
@@ -135,6 +146,7 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
     if(!video.duration||!Number.isFinite(video.duration))throw Error('Missing duration')
     time.max=video.duration
     if(previous)return
+    const frames=[]
     const total=Math.min(60,Math.max(24,Math.ceil(video.duration*3)))
     for(let i=0;i<total&&active;i++){
       status.textContent='Scanning video · '+Math.round(100*i/total)+'%'
@@ -142,13 +154,15 @@ export function openScanner({main,input,home,review,grid,toast,manual,previous})
       video.currentTime=t
       await wait(video,'seeked')
       if(!active)return
-      const result=detect(frame())
+      const result=detect(frame(),size)
+      if(small){frames.push({...result,t});continue}
       const {face,score}=result
       if(score>500&&(!saved[face]||score>saved[face].score)){
         saved[face]={...result,t}
         update()
       }
     }
+    if(small&&active)selectPocketFrames(frames).forEach((frame,i)=>saved[order[i]]=frame)
   }
   async function start(){
     time.disabled=true

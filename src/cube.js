@@ -1,5 +1,6 @@
 // Each sticker has a position and outward normal. Rows run top to bottom
 // when looking directly at the face, with the green face below U and above D.
+export const scanOrder=[2,1,5,4,0,3]
 export const faces = 'URFDLB'
 export const names = ['Top','Right','Front','Bottom','Left','Back']
 export const colors = ['White','Red','Green','Yellow','Orange','Blue']
@@ -25,7 +26,19 @@ const perms=moves.map((_,m)=>{
   })
   return order
 })
-export function apply(state,move){return perms[moves.indexOf(move)].map(i=>state[i]).join('')}
+// The 24 stickers on corner pieces obey the same face permutations on either cube.
+export const cornerIndices = stickers.flatMap(({p},i)=>p.includes(0)?[]:[i])
+export const pocket = state=>cornerIndices.map(i=>state[i]).join('')
+const pocketPerms=perms.map(order=>cornerIndices.map(i=>cornerIndices.indexOf(order[i])))
+export const sizeOf=state=>state.length===24?2:3
+export const splitFaces=state=>state.match(state.length===24?/.{4}/g:/.{9}/g)
+export const isSolved=state=>state.length===24
+  ? splitFaces(state).every(face=>face===face[0].repeat(4))
+  : state===solved
+export function apply(state,move){
+  const table=state.length===24?pocketPerms:perms
+  return table[moves.indexOf(move)].map(i=>state[i]).join('')
+}
 export function run(state,list){return list.reduce(apply,state)}
 export function inverse(move){return move.endsWith('2')?move:move.endsWith("'")?move[0]:move+"'"}
 const cornerFaces = ['URF','UFL','ULB','UBR','DFR','DLF','DBL','DRB']
@@ -56,7 +69,23 @@ function parity(p){
   for(let i=0;i<p.length;i++)for(let j=0;j<i;j++)if(p[j]>p[i])n++
   return n%2
 }
+const pocketCorners=corners.map(piece=>piece.map(i=>cornerIndices.indexOf(i)))
+function parsePocket(state){
+  // There are no centers. Name colors relative to the fixed down-back-left
+  // corner so U, R and F alone can solve the remaining seven corners.
+  const labels=[]
+  for(const [k,index] of pocketCorners[6].entries()){
+    const color=Number(state[index]), face=faces.indexOf('DBL'[k])
+    if(labels[color]!==undefined)return null
+    labels[color]=face
+    labels[(color+3)%6]=(face+3)%6
+  }
+  const c=decode(pocketCorners,cornerFaces,[...state].map(v=>labels[v]))
+  if(!c || c[1].reduce((a,b)=>a+b)%3)return null
+  return [...c[0],...c[1]]
+}
 export function parse(state){
+  if(/^[0-5]{24}$/.test(state))return parsePocket(state)
   if(!/^[0-5]{54}$/.test(state) || colors.some((_,i)=>Number(state[i*9+4])!==i))return null
   const e=decode(edges,edgeFaces,state)
   if(!e || e[1].reduce((a,b)=>a+b)%2)return null
@@ -64,10 +93,10 @@ export function parse(state){
   if(!c || c[1].reduce((a,b)=>a+b)%3 || parity(e[0])!==parity(c[0]))return null
   return [...c[0],...c[1],...e[0],...e[1]]
 }
-export function rotate(face){return [6,3,0,7,4,1,8,5,2].map(i=>face[i]).join('')}
+export function rotate(face){return (face.length===4?[2,0,3,1]:[6,3,0,7,4,1,8,5,2]).map(i=>face[i]).join('')}
 export function orient(state){
   if(parse(state))return [state]
-  const parts=state.match(/.{9}/g)
+  const parts=splitFaces(state)
   const matches=[]
   function search(f,seq){
     if(matches.length>1)return
