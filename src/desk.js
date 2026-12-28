@@ -1,5 +1,5 @@
 import {classify,point,readFace} from './vision.js'
-import {parse,rotate,scanOrder} from './cube.js'
+import {parse,rotate,run} from './cube.js'
 
 // Find sticker-sized regions separated by the dark plastic of a 2×2.
 // The six output colors and sampling quads still refer to the original frames.
@@ -103,46 +103,83 @@ function turnFrame(frame,n){
   return {...frame,rgb,quad}
 }
 
-// A table-height recording shows the top and front together. During each
-// quarter turn the top pattern rotates and a new side comes into view.
-// Only accept a reconstruction when the observed corners form a legal cube.
-export function tableScan(pairs){
-  const groups=new Map()
-  for(const pair of pairs){
-    if(!pair)continue
-    const key=pair.up+pair.side
-    const group=groups.get(key)??{best:pair,count:0}
-    if(pair.score>group.best.score)group.best=pair
-    group.count++
-    groups.set(key,group)
+// Enumerate whole-cube rotations using the same sticker geometry as playback.
+// Each pose says which original faces we now see and how to undo their roll.
+const labels='ABCDEFGHIJKLMNOPQRSTUVWX'
+const turns=[['U',"D'"],["U'",'D'],['R',"L'"],["R'",'L'],['F',"B'"],["F'",'B']]
+function mapFace(pattern){
+  const f=Math.floor(labels.indexOf(pattern[0])/4)
+  for(let n=0;n<4;n++){
+    if(spin(pattern,n)===labels.slice(f*4,f*4+4))return {f,n}
   }
-  const views=[...groups.values()].filter(g=>g.count>=2).map(g=>g.best)
-  if(views.length<5||views.length>18)return null
-  for(const [index,initial] of views.entries()){
-    for(const direction of [1,-1]){
-      const sides=[initial]
-      for(const view of views.slice(index+1)){
-        if(view.up===spin(initial.up,(4+direction*sides.length)%4))sides.push(view)
-        if(sides.length===4)break
-      }
-      if(sides.length!==4)continue
-      const saved=Array(6)
-      saved[0]=initial.top
-      sides.forEach((v,i)=>saved[scanOrder[(4+direction*i)%4]]=v.front)
-      const sideKeys=scanOrder.slice(0,4).map(f=>readFace(saved[f].rgb))
-      for(const view of views){
-        if(sides.includes(view))continue
-        for(let i=0;i<4;i++){
-          // Pitch the original front up once (bottom faces camera), or
-          // twice (bottom faces up and the opposite side is inverted).
-          const bottom=view.up===sideKeys[i]?view.front:
-            view.side===spin(sideKeys[(i+2)%4],2)?view.top:null
-          if(!bottom)continue
-          saved[3]=turnFrame(bottom,i)
-          if(parse(saved.map(f=>readFace(f.rgb)).join('')))return saved
-        }
+}
+const poses=new Map()
+const pending=[labels]
+for(const key of pending){
+  if(poses.has(key))continue
+  const next=turns.map(moves=>run(key,moves))
+  poses.set(key,{top:mapFace(key.slice(0,4)),front:mapFace(key.slice(8,12)),next})
+  pending.push(...next)
+}
+
+// Collapse long pauses, but retain later returns to an earlier view so we
+// can track changes of direction and tilts even when hands hide transitions.
+function stableViews(pairs){
+  const views=[]
+  for(const [i,pair] of pairs.entries()){
+    if(!pair)continue
+    let v=views.at(-1)
+    const key=pair.up+pair.side
+    if(v?.key!==key||i-v.end>5){
+      v={key,count:0,best:pair}
+      views.push(v)
+    }
+    if(pair.score>v.best.score)v.best=pair
+    v.count++
+    v.end=i
+  }
+  return views.filter(v=>v.count>=2).map(v=>v.best)
+}
+
+export function tableScan(pairs){
+  const views=stableViews(pairs)
+  if(views.length<4)return null
+  let paths=[]
+  for(const [i,view] of views.entries()){
+    const successors=new Map()
+    function keep(path){
+      const id=path.key+path.values.map(x=>x??'----').join('')
+      if(!successors.has(id)||successors.get(id).score<path.score)successors.set(id,path)
+    }
+    // Start in the first clear view. A later start is possible if a hand
+    // or background object was mistaken for stickers at the beginning.
+    const values=Array(6).fill(null),saved=Array(6).fill(null)
+    values[0]=view.up
+    values[2]=view.side
+    saved[0]=view.top
+    saved[2]=view.front
+    keep({key:labels,values,saved,score:6-i})
+    for(const path of paths){
+      keep({...path,score:path.score-3})
+      for(const [key,pose] of poses){
+        const {top,front}=pose
+        const a=path.values[top.f],b=path.values[front.f]
+        // Require a shared face to support every inferred rotation.
+        if(!a&&!b)continue
+        const up=spin(view.up,top.n),side=spin(view.side,front.n)
+        if((a&&a!==up)||(b&&b!==side))continue
+        const values=path.values.slice(),saved=path.saved.slice()
+        values[top.f]=up
+        values[front.f]=side
+        if(!a)saved[top.f]=turnFrame(view.top,top.n)
+        if(!b)saved[front.f]=turnFrame(view.front,front.n)
+        if(!values.includes(null)&&!parse(values.join('')))continue
+        const single=poses.get(path.key).next.includes(key)
+        const score=path.score+(single?6:3)+(a&&b?0:2)
+        keep({key,values,saved,score})
       }
     }
+    paths=[...successors.values()].sort((a,b)=>b.score-a.score).slice(0,96)
   }
-  return null
+  return paths.find(p=>!p.values.includes(null))?.saved??null
 }

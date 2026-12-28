@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {detectPair,tableScan} from '../src/desk.js'
 import {readFace,sampleFace} from '../src/vision.js'
-import {apply,palette,pocket,rotate,sample,splitFaces,upgradeState} from '../src/cube.js'
+import {apply,palette,pocket,rotate,run,sample,splitFaces,upgradeState} from '../src/cube.js'
 
 // Synthesize a pair of foreshortened faces separated by dark plastic.
 // Use the demo scramble so the test is independent of any user recording.
@@ -40,6 +40,22 @@ test('tabletop scan matches both tilted faces and the visible grids',()=>{
   assert.equal(result.map(s=>readFace(sampleFace(images[s.t],s.quad,2))).join(''),state)
   images[4]=tabletop(r,rotate(rotate(rotate(d))))
   assert.equal(scan(images).map(s=>readFace(s.rgb)).join(''),state)
+})
+test('track a tilt, a reversal and a second tilt with no fixed face order',()=>{
+  const initial=pocket(sample)
+  let state=initial
+  const frames=[[],['R',"L'"],['U',"D'"],["U'",'D'],["U'",'D'],['R',"L'"]].map(turn=>{
+    state=run(state,turn)
+    const [top,,front]=splitFaces(state)
+    return tabletop(top,front)
+  })
+  const pairs=frames.flatMap((image,i)=>{
+    const observation=detectPair(image,i)
+    return [observation,observation,null]
+  })
+  const result=tableScan(pairs)
+  assert.equal(result.map(s=>readFace(s.rgb)).join(''),initial)
+  assert.equal(result.map(s=>readFace(sampleFace(frames[s.t],s.quad,2))).join(''),initial)
 })
 test('top and bottom rows align with the face held toward the camera',()=>{
   for(const state of [sample,pocket(sample)]){

@@ -55,10 +55,6 @@ try{
       input.files=dt.files
       input.dispatchEvent(new Event('change'))
     },{cube,palette,size})
-    await page.click('#review')
-    assert.equal(await page.locator('.face .grid button').count(),6*size*size)
-    assert.equal(await page.locator('.face .grid button:disabled').count(),size===2?0:6)
-    await page.click('#solve')
     await page.waitForSelector('#count')
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage['rubrix.history.1'])[0].state),cube)
     await page.click('.moves button:last-child')

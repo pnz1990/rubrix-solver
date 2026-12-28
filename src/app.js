@@ -41,7 +41,7 @@ $('#guide').onclick=guide
 $('#history').innerHTML=icon('history',20)+'History'
 $('#history').onclick=historyList
 file.onchange=()=>{if(file.files[0])scan(file.files[0])}
-const steps=[['Film all six faces','Show each side in one video.'],['Check the colors','Review the detected stickers.'],['Follow the moves','Solve with a 3D walkthrough.']]
+const steps=[['Film all six faces','Show each side in one video.'],['Automatic scan','Rubrix tracks the rotations.'],['Follow the moves','Solve with a 3D walkthrough.']]
 function home(){
   file.value=''
   page(`<div class="hero">
@@ -50,7 +50,7 @@ function home(){
         ${[3,2].map(n=>`<button data-size="${n}" aria-pressed="${size===n}"><span class="size-icon" style="--n:${n}" aria-hidden="true">${'<i></i>'.repeat(n*n)}</span>${sizeLabel(n)}</button>`).join('')}
       </div>
       <h1>Solve your cube<span>.</span></h1>
-      <p class="lead">${size===2?'Film your 2×2 from the front, right, back, left, top, then bottom.':'Upload a video of your 3×3 cube and get a step-by-step 3D solution.'}</p>
+      <p class="lead">Upload one video. Rubrix detects your cube size and all six faces, then shows each move in 3D.</p>
       <div class="drop">
         <div class="cloud">${icon('cloud',33)}</div>
         <h3>Drop your video here</h3>
@@ -88,12 +88,12 @@ function home(){
 function guide(){
   const small=size===2
   modal(sizeLabel(size)+' filming guide',`
-    <p>${small?'Start with any face toward you. Remember the top and front patterns as your reference. A 2×2 has no centers, so the order matters.':'Use a standard 3×3 cube in bright, even light. Start with white on top and green facing you.'}</p>
+    <p>${small?'Start with any face toward you. Remember the top and front patterns as your reference. If you show just one face at a time, follow this order.':'Use a standard 3×3 cube in bright, even light. Start with white on top and green facing you.'}</p>
     <div class="guideSteps">${scanOrder.map((f,i)=>`<div>${grid(small?splitFaces(pocket(sample))[f]:String(f).repeat(9))}${i+1}. ${names[f]}</div>`).join('')}</div>
     <ol><li>Fill most of the frame with one square face. Hold each face steady for about two seconds.${small?' The colors shown are examples.':''}</li>
     <li>Turn the whole cube left a quarter turn each time to show the right, back and left faces. Keep ${small?'the same face':'white'} on top.</li>
     <li>${small?'Return to the front and tilt the top toward you. Return to the front again and tilt the bottom toward you.':'Return green to the front. Tilt to show white with blue at the upper edge, then yellow with green at the upper edge.'} Keep all layers fixed.</li></ol>
-    ${small?'<p><strong>Filming on a table?</strong> Keep the top and front visible together. Show all four sides, then tilt the original front up to reveal the bottom.</p>':''}
+    ${small?'<p><strong>Filming on a table?</strong> Keep the top and front visible together. Pause after each quarter turn. Show all four sides and tilt the cube to reveal the bottom.</p>':''}
     <p>You can also enter all ${6*size*size} stickers by hand.</p>
     <div class="row"><button id="manual" class="outline">Enter colors</button><button id="got" class="primary">Got it</button></div>`)
   $('#got').onclick=()=>dialog.close()
@@ -104,21 +104,27 @@ function grid(value){
 }
 function scan(input,previous,preferPlayer=false){
   page('','scan')
-  closePage=openScanner({size,main,input,home,previous,grid,toast,preferPlayer,onSize:n=>size=n,
+  closePage=openScanner({size,main,input,home,previous,grid,toast,preferPlayer,onSolve:state=>{
+      size=sizeOf(state)
+      page('<div class="row between"><h2>Solving '+sizeLabel(size)+' cube</h2><button id="cancelScan" class="outline">Cancel</button></div>','workspace')
+      $('#cancelScan').onclick=home
+      solve(state,'Video')
+    },
+    choose:()=>{file.value='';file.click()},
     retry:()=>scan(input,previous,true),useCamera:()=>scan(null),manual:()=>review(forSize(solved)),
     review:(state,source,saved)=>review(state,source,()=>scan(input,saved))})
 }
 function solve(state,source){
   const id=++request
   modal('Finding your moves','<p>Solving this cube on your device…</p><div class="loading"></div>')
-  const cancel=()=>{if(request===id)request++}
+  const cancel=()=>{if(request===id){request++;if($('#cancelScan'))home()}}
   dialog.addEventListener('close',cancel,{once:true})
   if(!worker)worker=new SolverWorker()
   worker.onmessage=({data})=>{
     if(request!==id||id!==data.id)return
     dialog.removeEventListener('close',cancel)
     if(data.error){dialog.close();toast(data.error);return}
-    const record={id:Date.now(),state,source,list:data.list,step:0,layout:2}
+    const record={id:Date.now(),state,source,list:data.list,step:0,layout:2,complete:data.list.length===0}
     save(record)
     playback(record)
   }
@@ -169,9 +175,7 @@ function review(state,source='Manual',rescan){
     }else if(results.length>1){
       $('#valid').textContent='Multiple orientations fit these colors. Rotate the faces to match the indicated top edges.'
     }else if(results[0]!==state){
-      parts.splice(0,6,...splitFaces(results[0]))
-      refresh()
-      $('#valid').textContent='We rotated the faces to fit. Check them, then select Solve cube again.'
+      solve(results[0],source)
     }else if(isSolved(state)){
       $('#valid').textContent='This cube is already solved!'
     }else solve(state,source)
@@ -255,12 +259,12 @@ function playback(record){
     if(follow)setFollow(!!move)
     const double=move?.endsWith('2'), reverse=move?.endsWith("'")
     $('#count').textContent=move?`Move ${index+1} of ${list.length}`:'All moves complete'
-    $('.progress div').style.width=(100*index/list.length)+'%'
+    $('.progress div').style.width=(list.length?100*index/list.length:100)+'%'
     $('#instruction').innerHTML=move?`
       <div class="row"><div class="notation">${move}</div><h2>${names[f]} face</h2>${size===2?grid(current[f]):`<b style="background:${palette[f]}"></b>`}</div>
       <p>${size===2?'Look directly at the '+names[f].toLowerCase()+' face.':'Look at the '+colors[f].toLowerCase()+' center.'} Turn that face <strong>${double?'180° (a half turn)':reverse?'90° counterclockwise':'90° clockwise'}</strong>.</p>`:`
       <div class="row"><div class="notation">${icon('check',32)}</div><h2>Cube solved!</h2></div>
-      <p>You completed all ${list.length} moves. You can replay the solution from History.</p>`
+      <p>${list.length?'You completed all '+list.length+' moves. You can replay the solution from History.':'All six faces are already solved.'}</p>`
     $('#prev').disabled=index===0
     $('#play').disabled=!move
     $('#next').innerHTML=(move?'Next move':'New solve')+icon('arrow')

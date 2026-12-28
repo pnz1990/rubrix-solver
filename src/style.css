@@ -235,3 +235,9 @@ dialog .square{border:0;box-shadow:none}
   .patterns .grid{width:37px}
   .size-picker{margin-bottom:15px}
 }
+
+.scanner.reading .panel,.scanner.reading .timeline{display:none}
+.analysis{order:1}
+.analysis h3{font-size:25px}
+.analysis p{color:var(--sub);line-height:1.5;margin:10px 0 20px}
+.analysis progress{width:100%;height:10px;accent-color:var(--blue)}
