@@ -13,7 +13,7 @@ function slots(small){
   })
   return [...groups.values()].map(indices=>{
     const sides=indices.map(i=>Math.floor(i/(small?4:9)))
-    return {sides,where:[0,3,2,5,4,1].filter(f=>sides.includes(f)).map(f=>names[f].toLowerCase()).join(' '),
+    return {sides,index:face=>indices[sides.indexOf(face)]%(small?4:9),
       read:state=>indices.map(i=>state[i]).join('')}
   })
 }
@@ -35,25 +35,35 @@ export function lesson(states,moves,i){
     const home=layout.find(slot=>key(slot.read(goal))===key(after))
     const finishes=enters&&home.read(states[i+2])===home.read(goal)
     const score=stays?6:finishes?5:enters?4:solved?3:exits?2:1
-    changes.push({to,from,after,score,home})
+    changes.push({to,from,after,score})
   }
-  const {to,from,after,score,home}=changes.sort((a,b)=>b.score-a.score)[0]
-  const piece=[...after].map(c=>colors[c].toLowerCase()).join('–')+(after.length===2?' edge':' corner')
-  const path='Watch the '+piece+' go from '+from.where+' to '+to.where+'. '
-  if(next<0)return path+'This lines up the last layer. Check all six faces for a single color each.'
-  const layer=names[next].toLowerCase()
-  if(score===6){
-    const sticker=colors[after[0]].toLowerCase(),side=names[to.sides[0]].toLowerCase()
-    return path+'With '+sticker+' facing '+side+', it’s solved. Every remaining turn avoids this spot.'
-  }
-  if(score===5)return path+'That sets up '+moves[i+1]+' to put it in its solved position at '+home.where+'.'
-  if(score===4){
-    if(moves[i+2]===inverse(moves[i]))return path+'We bring it into the '+layer+' layer, move it with '+moves[i+1]+', then reverse this first turn with '+moves[i+2]+'.'
-    if(i===0)return path+'Only pieces in the '+layer+' layer move with '+moves[i+1]+'. This puts it within reach.'
-    if(moves[i].endsWith('2'))return path+'A half turn puts it opposite its start, ready for the '+layer+' turn ('+moves[i+1]+').'
-    return path+'Now the '+layer+' turn ('+moves[i+1]+') can carry it to '+layout.find(slot=>key(slot.read(states[i+2]))===key(after)).where+'.'
-  }
-  if(score===3)return path+'Its colors now line up, but a later turn will move it again. Watch how it comes back.'
-  if(score===2)return path+'This keeps it out of the '+layer+' layer, so the next turn leaves it alone.'
-  return path+'The next turn works on the opposite layer. These two turns can be done in either order.'
+  const {to,from,after,score}=changes.sort((a,b)=>b.score-a.score)[0]
+  const face=faces.indexOf(moves[i][0])
+  const kind=after.length===2?'edge':'corner'
+  const namesOfColors=[...after].map(c=>colors[c].toLowerCase())
+  const piece=namesOfColors.slice(0,-1).join(', ')+' and '+namesOfColors.at(-1)+' '+kind
+  const side=names[next]?.toLowerCase()
+  let why
+  if(next<0)why='This last turn lines up the colors. Check all six faces. Is each side just one color?'
+  else if(score===6){
+    const color=colors[after[0]].toLowerCase()
+    const place=names[to.sides[0]].toLowerCase()
+    why='This puts the '+kind+' in its home. The '+color+' square will be on the '+place+'. We can leave it there now.'
+  }else if(score===5)why='This puts the '+kind+' on the '+side+'. One more turn there will bring it home.'
+  else if(score===4&&moves[i+2]===inverse(moves[i]))
+    why='First we move the '+kind+' onto the '+side+'. Next we’ll turn that side. Then we’ll undo just the first turn.'
+  else if(score===4)why='We need the '+kind+' on the '+side+'. Once it’s there, turning the '+side+' will move it too.'
+  else if(score===3)why='The colors on this '+kind+' will match for now. Later we’ll move it away and bring it back.'
+  else if(score===2)why='This moves the '+kind+' away from the '+side+'. Now we can turn the '+side+' without moving it.'
+  else why='The next turn is on the other side of the cube. It won’t move this '+kind+'.'
+  const tip=states[0].length===54
+    ?'Find the center squares that match its colors. This '+kind+' belongs where those sides meet.'
+    :'Try making a pair. Put two matching squares side by side. Check the other side too. Do those two colors match?'
+  return {piece,why,tip,kind,from:from.index(face),to:to.index(face)}
+}
+
+export function turnWords(move){
+  if(move.endsWith('2'))return 'Turn it halfway around. The top row goes to the bottom.'
+  if(move.endsWith("'"))return 'Turn it a quarter turn ↶ so the top row goes to the left.'
+  return 'Turn it a quarter turn ↷ so the top row goes to the right.'
 }

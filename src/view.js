@@ -109,7 +109,14 @@ export function createView(){
     layer.rotation.set(0,0,0)
   }
   const pocketTiles=cornerIndices.map(i=>tiles[i])
-  function paint(state){
+  // Parent the dot to the sticker so it travels with the physical
+  // piece during a turn and is hidden naturally behind the cube.
+  const dot=new T.Mesh(new T.CircleGeometry(.19,32),new T.MeshBasicMaterial({color:0xffffff}))
+  const center=new T.Mesh(new T.CircleGeometry(.13,32),new T.MeshBasicMaterial({color:0x111521}))
+  dot.position.z=.049
+  center.position.z=.002
+  dot.add(center)
+  function paint(state,marked=-1){
     clear()
     const small=sizeOf(state)===2
     for(const block of cubies){
@@ -120,6 +127,8 @@ export function createView(){
     element.dataset.size=sizeOf(state)
     const visibleTiles=small?pocketTiles:tiles
     visibleTiles.forEach((s,i)=>s.material=mats[state[i]])
+    dot.removeFromParent()
+    if(marked>=0)visibleTiles[marked].add(dot)
     render()
   }
   function animate(move,duration){

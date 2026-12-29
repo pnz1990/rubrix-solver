@@ -1,3 +1,4 @@
+import {unordered} from './unordered.js'
 import {orient,scanOrder,colors} from './cube.js'
 import {detect,readFace,selectPocketFrames,classify,repair,calibrate} from './vision.js'
 import {observe} from './lattice.js'
@@ -81,6 +82,9 @@ export function recognize(frames){
   state=check(square,null,false)
   if(state)return {state}
 
+  state=unordered(frames)??(readSmall&&unordered(frames,readSmall))
+  if(state)return {state}
+
   // Don't guess when different color readings imply different repairs.
   const corrected=new Set()
   for(const candidate of options){
@@ -88,5 +92,9 @@ export function recognize(frames){
     if(result)corrected.add(result)
   }
   if(corrected.size===1)return {state:[...corrected][0]}
-  return {large,small:small.includes(null)?square:small}
+  // Pick an editor layout from this clip too, never from the last solve.
+  const nine=frames.filter(f=>f.large.some(g=>g.quality>.58)||f.square3.score>1100).length
+  const four=frames.filter(f=>f.small?.quality>.58||f.pairs[0]?.score>2).length
+  const size=four>0&&four>2*nine?2:3
+  return {large,small:small.includes(null)?square:small,size}
 }

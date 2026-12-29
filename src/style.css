@@ -222,17 +222,11 @@ dialog .square{border:0;box-shadow:none}
   .orientation{font-size:13px}
 }
 #follow[aria-pressed=true]{background:#e5edff;color:#174bcc;box-shadow:0 0 0 6px #e5edff;border-radius:4px}
-.size-picker{display:inline-flex;gap:4px;background:#eaedf4;border-radius:13px;padding:4px;margin-bottom:19px}
-.size-picker button{height:36px;min-width:86px;color:var(--sub);border-radius:10px;letter-spacing:0}
-.size-picker button[aria-pressed=true]{color:var(--blue);background:white;box-shadow:0 1px 5px #192e531c}
-.size-icon{display:grid;width:16px;height:16px;gap:1.5px;grid-template-columns:repeat(var(--n),1fr)}
-.size-icon i{border-radius:1px;background:currentColor}
 .grid.two{grid-template-columns:repeat(2,1fr)}
 .patterns{display:flex;justify-content:center;align-items:center;gap:10px;color:#4f5666}
 @media(max-width:760px){
   .patterns{font-size:14px;gap:7px}
   .patterns .pattern{width:37px;height:37px}
-  .size-picker{margin-bottom:15px}
 }
 
 .scanner.reading .panel,.scanner.reading .timeline{display:none}
@@ -242,15 +236,15 @@ dialog .square{border:0;box-shadow:none}
 .analysis progress{width:100%;height:10px;accent-color:var(--blue)}
 
 #lesson{margin-top:16px;padding:14px 16px;border-radius:14px;background:#eef4ff;color:#253e69;line-height:1.45;font-size:16px}
-#lesson:before{content:"Why this turn?";display:block;font-weight:700;color:#174bcc;margin-bottom:4px}
+#lesson>strong{display:block;font-weight:700;color:#174bcc;margin-bottom:4px}
 #upload{width:100%;max-width:310px;font-size:17px;height:54px}
 @media(max-width:760px){
   button,select{touch-action:manipulation}
   nav{height:60px;gap:10px;padding:0 3%}
   #history,#guide{font-size:14px}
-  nav button,#history,.hint button,.size-picker button,.square{min-height:46px}
+  nav button,#history,.hint button,.square{min-height:46px}
   .square{min-width:46px}
-  .size-picker button,.hint button{font-size:16px}
+  .hint button{font-size:16px}
   .workspace,.scan{padding:6px 3% calc(24px + env(safe-area-inset-bottom))}
   .workspace>.row button,.scan>.row button{height:46px;font-size:16px}
   .player{gap:8px;margin:6px auto 14px}
@@ -274,4 +268,25 @@ dialog .square{border:0;box-shadow:none}
   #history svg,#next svg{display:none}
   #brand{font-size:20px}
   .transport button{padding:0 5px}
+}
+
+.player .patterns,.player .orientation{position:relative;margin-top:12px}
+#instruction .pattern{height:56px;width:56px;margin-left:auto}
+#practice{font-size:16px;min-height:44px;margin:4px 0 -6px;color:#164bc7}
+.predict{display:flex;align-items:center;justify-content:space-evenly;gap:6px;font-size:14px;font-weight:600;text-align:center}
+.predict>div>.pattern{margin:10px auto 0;width:min(26vw,132px);height:auto}
+#target{display:grid;grid-template-columns:repeat(var(--size),1fr);gap:4px;margin:10px auto 0;width:144px;height:144px}
+#target .pattern{width:144px;height:144px}
+#target button{font-size:22px;background:#eef4ff;border:1px solid #b1c6fa;color:#164bc7;border-radius:9px}
+#feedback{min-height:3em}
+@media(max-width:760px){
+  .player .patterns,.player .orientation{margin:0 0 4px}
+  #instruction .pattern{height:50px;width:50px}
+  #return,#reveal{padding:0 6px}
+  .player .stage{height:clamp(132px,23svh,234px)}
+}
+@media(max-width:360px){
+  .predict>svg{display:none}
+  .patterns{font-size:13px;gap:5px}
+  .orientation{font-size:12px}
 }

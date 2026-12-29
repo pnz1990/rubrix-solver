@@ -80,17 +80,7 @@ export function reconstruct(frames){
     const result=match(views,brief)
     if(result){
       const state=result.values.join('')
-      // If a hand hid the front initially, a narrow side can become the
-      // first track. Anchor playback to the clearest opening view instead.
-      const start=track.findIndex(pairs=>pairs[0]?.score>=2.2)
-      if(start<0)return state
-      const opening=track.slice(start,start+3).flat().sort((a,b)=>
-        b.score-a.score+.3*Math.log(b.front.area/a.front.area))
-      for(const m of opening)for(const key of poses.keys()){
-        const aligned=[...key].map(label=>state[labels.indexOf(label)]).join('')
-        if(aligned.slice(0,4)===m.up&&aligned.slice(8,12)===m.side)return aligned
-      }
-      return state
+      return alignOpening(state,track)
     }
   }
   return null
@@ -151,8 +141,26 @@ function match(views,allowRepair=false){
     if(p.score<winner.score)break
     if(p.values.includes(null))continue
     const other=p.values.join('')
-    if(other!==state&&![...poses.keys()].some(key=>
-      [...key].map(label=>state[labels.indexOf(label)]).join('')===other))return null
+    if(other!==state&&!rotations(state).includes(other))return null
   }
   return winner
+}
+
+export function rotations(state){
+  return [...poses.keys()].map(key=>[...key].map(label=>state[labels.indexOf(label)]).join(''))
+}
+
+// If a hand hid the front initially, a narrow side can become the
+// first track. Anchor playback to the clearest opening view instead.
+function alignOpening(state,track){
+  const start=track.findIndex(pairs=>pairs[0]?.score>=2.2)
+  if(start<0)return state
+  const opening=track.slice(start,start+3).flat().sort((a,b)=>
+    b.score-a.score+.3*Math.log(b.front.area/a.front.area))
+  const views=rotations(state)
+  for(const m of opening){
+    const found=views.find(v=>v.slice(0,4)===m.up&&v.slice(8,12)===m.side)
+    if(found)return found
+  }
+  return state
 }

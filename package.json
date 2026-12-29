@@ -8,6 +8,7 @@
     "start": "npm run dev -- --open",
     "build": "npm run wasm && vite build --base=./ && node bundle.js",
     "preview": "vite preview",
+    "test:recordings": "npm run build && node tests/recordings.js",
     "test:browser": "npm run build && node tests/browser.js",
     "test": "npm run wasm && node --test tests/*.test.js"
   },

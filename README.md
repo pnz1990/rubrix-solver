@@ -4,7 +4,7 @@
 
 ## Upload and solve
 
-Choose **Upload video** or drop a recording onto the page. Rubrix checks both cube sizes, reconstructs the stickers, validates the cube and opens the first move automatically. The size buttons control the demo and filming guide. If the recording is unclear, you can try another video or choose to adjust the scan manually.
+Choose **Upload video** or drop a recording onto the page. Rubrix checks both cube sizes, reconstructs the stickers, validates the cube and opens the first move automatically. If the recording is unclear, you can try another video or choose to adjust the scan manually.
 
 ### iPhone video
 
@@ -22,7 +22,7 @@ Two or three faces can be visible at once. Rubrix matches the shared sticker pat
 
 ### One face at a time
 
-A 2×2 has no fixed centers, so for straight-on recordings the order matters. Show the front, right, back and left faces with the same side on top. Return to the front and tilt the top toward the camera. Return to the front again and tilt the bottom toward the camera. Hold each view for about two seconds.
+For a 2×2 held in your hand, Rubrix can match separate views by checking which stickers can form real corners. Some scrambles have several valid arrangements. For the best results, follow this order. Show the front, right, back and left faces with the same side on top. Return to the front and tilt the top toward the camera. Return to the front again and tilt the bottom toward the camera. Hold each view for about two seconds.
 
 ## Film a standard 3×3 cube
 
@@ -36,7 +36,7 @@ The centers identify 3×3 faces, so views can come in any order. For a reliable 
 
 For 3×3, keep white on top and green toward you. Clockwise and counterclockwise are relative to looking directly at the named face. The 3D animation shows how to turn it. Enable **Follow face** to see each active face head-on. Use the arrow keys to step, click a specific move to jump to its start, or press Play. Restart restores the original scramble.
 
-**Why this turn?** follows a specific corner or edge through each move. Try predicting where it will land before tapping **Next move**. A corner has three colors and an edge has two. Track those colors together even as they turn. The notes explain the computed solution, which can take a different route from a beginner layer-by-layer method.
+**Why this turn?** follows a corner or edge marked with a dot. A corner has three colors and an edge has two. They move together. Tap **Where will the dot go?** to try a turn in your head. You can get a hint or see the answer without moving the cube. The notes explain the computed solution, which can take a different route from a beginner layer-by-layer method.
 
 History stores the starting colors, moves and progress in browser local storage. Completed and unfinished solves are resumable. No recordings are saved. Storage may be temporary in private tabs or scoped to the exact path of the file.
 
@@ -48,6 +48,7 @@ Use Node 22.12+ and run `npm ci` once. The scripts compile AssemblyScript before
 - `npm run build` produces the static site in `dist/` and a portable `Rubrix.html` in this folder.
 - `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and generated views with camera roll, shadows, partially hidden stickers and oblique faces.
 - `npm run test:browser` exercises the standalone file and generated videos of both sizes in Playwright with Chromium installed.
+- `npm run test:recordings` uploads the six real MP4s through mobile WebKit. It checks the detected size, every sticker up to whole-cube rotation, and the final result of the moves. Run with `BROWSER=chromium` to test Chromium.
 - `node tests/iphone.js` checks portrait H.264 and 10-bit HEVC QuickTime fixtures on mobile WebKit after a build. Install the browser with `npx playwright install --with-deps webkit`.
 
 Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves.

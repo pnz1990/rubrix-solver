@@ -111,3 +111,20 @@ test('one bad color is recoverable only when the cube rules settle it',()=>{
     assert.equal(repair(cube,orient),null)
   }
 })
+
+test('isolated views of other scrambles can be shuffled and rolled',()=>{
+  for(const initial of [pocket(sample),pocket(run(sample,['R','U','F2'])),pocket(run(sample,['F','D2','R']))]){
+    const frames=[]
+    for(const [i,f] of [4,2,0,5,3,1].entries()){
+      let face=splitFaces(initial)[f]
+      for(let j=0;j<i%4;j++)face=rotate(face)
+      const image=project([face,face,face],0,0,.21,144,68+5*i)
+      const view=measure(image,frames.length)
+      assert.equal(view.pairs.length,0)
+      frames.push(view,view,view)
+    }
+    const expected=new Set([initial])
+    for(const s of expected)for(const turns of [['U',"D'"],['R',"L'"]])expected.add(run(s,turns))
+    assert.ok(expected.has(recognize(frames).state),initial)
+  }
+})

@@ -64,6 +64,10 @@ export function canvasRenderer(cubies){
         fill.addColorStop(.85,color(.94))
         fill.addColorStop(1,color(.78))
         draw(points,.88,.155,fill)
+        if(sticker.children.length){
+          draw(points,.38,.5,'white')
+          draw(points,.26,.5,'#111521')
+        }
       }
     }
   }

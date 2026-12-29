@@ -69,7 +69,7 @@ function parity(p){
   for(let i=0;i<p.length;i++)for(let j=0;j<i;j++)if(p[j]>p[i])n++
   return n%2
 }
-const pocketCorners=corners.map(piece=>piece.map(i=>cornerIndices.indexOf(i)))
+export const pocketCorners=corners.map(piece=>piece.map(i=>cornerIndices.indexOf(i)))
 function parsePocket(state){
   // There are no centers. Name colors relative to the fixed down-back-left
   // corner so U, R and F alone can solve the remaining seven corners.

@@ -11,19 +11,21 @@ try{
   await page.waitForSelector('.viewport canvas')
   for(const size of [3,2]){
     const cube=size===2?pocket(sample):sample
-    await page.click(`.size-picker [data-size="${size}"]`)
-    await page.waitForSelector(`.viewport[data-size="${size}"] canvas`)
-    await page.click('#demo')
-    await page.waitForSelector('#count')
-    const first=await page.innerText('#lesson')
-    assert.match(first,/corner|edge/)
-    await page.click('#next')
-    await page.waitForFunction(()=>document.querySelector('#count').textContent.startsWith('Move 2 '))
-    assert.notEqual(await page.innerText('#lesson'),first)
-    await page.click('#restart')
-    assert.equal(await page.innerText('#lesson'),first)
-    assert.match(await page.textContent('#count'),/^Move 1 /)
-    await page.click('#new')
+    assert.equal(await page.locator(".size-picker").count(),0)
+    assert.match(await page.innerText(".lead"),/2×2.*3×3/)
+    if(size===3){
+      await page.click('#demo')
+      await page.waitForSelector('#count')
+      const first=await page.innerText('#lesson')
+      assert.match(first,/corner|edge/)
+      await page.click('#next')
+      await page.waitForFunction(()=>document.querySelector('#count').textContent.startsWith('Move 2 '))
+      assert.notEqual(await page.innerText('#lesson'),first)
+      await page.click('#restart')
+      assert.equal(await page.innerText('#lesson'),first)
+      assert.match(await page.textContent('#count'),/^Move 1 /)
+      await page.click('#new')
+    }
     // Record a six-face video inside the browser, then upload it as a File.
     await page.evaluate(async({cube,palette,size})=>{
       const canvas=document.createElement('canvas')
@@ -61,6 +63,18 @@ try{
     },{cube,palette,size})
     await page.waitForSelector('#count')
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage['rubrix.history.1'])[0].state),cube)
+    assert.equal(await page.locator('.viewport').getAttribute('data-size'),String(size))
+    await page.click('#practice')
+    const choices=page.locator('#target button')
+    assert.equal(await choices.count(),size*size)
+    for(let j=0;j<size*size;j++){
+      await choices.nth(j).click()
+      if(await page.isVisible('#target img'))break
+      assert.match(await page.innerText('#feedback'),/Try again/)
+    }
+    assert.match(await page.innerText('#feedback'),/You got it/)
+    await page.click('#return')
+    assert.match(await page.textContent('#count'),/^Move 1 /)
     await page.click('.moves button:last-child')
     await page.click('#next')
     await page.getByText('Cube solved!').waitFor()

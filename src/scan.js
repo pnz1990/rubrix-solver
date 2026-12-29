@@ -19,9 +19,10 @@ async function bounded(promise,ms=15000){
   try{return await Promise.race([promise,timeout])}
   finally{clearTimeout(timer)}
 }
-export function openScanner({size,main,input,home,review,grid,toast,previous,retry,preferPlayer,onSolve,choose}){
+export function openScanner({main,input,home,review,grid,toast,previous,retry,preferPlayer,onSolve,choose}){
   const $=s=>main.querySelector(s)
-  const small=size===2, automatic=!previous
+  const automatic=!previous
+  let size=previous?.find(Boolean)?.rgb.length===4?2:3,small=size===2
   main.innerHTML=`
     <div class="row between"><h2>Scan video</h2><button class="outline" id="back">${icon('left')}Back</button></div>
     <div class="scanner ${automatic?'reading':''}">
@@ -207,6 +208,8 @@ export function openScanner({size,main,input,home,review,grid,toast,previous,ret
       status.textContent='Checking sticker positions…'
       const result=recognize(frames)
       if(result.state)return result.state
+      size=result.size
+      small=size===2
       saved.splice(0,6,...(small?result.small:result.large))
     }finally{
       samples.return().catch(()=>{})
