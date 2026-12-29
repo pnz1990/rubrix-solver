@@ -71,14 +71,14 @@ function arrange(set,accept){
 // When the cube tumbles in a hand there may be no continuous chain of
 // shared edges. Collect evidence for individual faces independent of roll,
 // then use any visible shared edges to distinguish legal arrangements.
-export function unordered(frames,read=readFace){
+export function unordered(frames,read=readFace,allowWeak=false){
   const groups=new Map(),edges=new Map()
-  for(const {small,pairs} of frames){
+  for(const {small,pairs,alternatives} of frames){
     const votes=new Map()
-    function add(pattern,quality){
-      if(quality<.4)return
+    function add(pattern,quality,weak=false){
+      if(!weak&&quality<.4)return
       const key=rolls(pattern).sort()[0]
-      if(!votes.has(key)||votes.get(key).quality<quality)votes.set(key,{pattern,quality})
+      if(!votes.has(key)||votes.get(key).quality<quality)votes.set(key,{pattern,quality,weak})
     }
     if(small)add(read(small.rgb),small.quality)
     for(const {top,front,score} of pairs){
@@ -89,22 +89,35 @@ export function unordered(frames,read=readFace){
       const edge=a+b
       edges.set(edge,(edges.get(edge)??0)+Math.max(0,score-1.65))
     }
-    for(const [key,{pattern,quality}] of votes){
-      const g=groups.get(key)??{key,rolls:rolls(key),first:pattern,hits:0,score:0}
+    if(allowWeak)for(const g of alternatives??[])add(read(g.rgb),g.quality*.4,true)
+    for(const [key,{pattern,quality,weak}] of votes){
+      const g=groups.get(key)??{key,rolls:rolls(key),strong:0,hits:0,score:0}
       g.score+=quality
+      if(!weak){
+        g.first??=pattern
+        g.strong++
+      }
       g.hits++
       groups.set(key,g)
     }
   }
-  const candidates=[...groups.values()].filter(g=>g.hits>=2)
+  const repeated=[...groups.values()].filter(g=>g.hits>=2)
+  const candidates=repeated.filter(g=>g.strong>=2)
     .sort((a,b)=>b.score-a.score).slice(0,14)
+  // Require five independently recognized faces. A sixth may use
+  // secondary grids only if seen repeatedly and all 24 stickers fit.
+  const weak=allowWeak?repeated.filter(g=>g.strong<2):[]
   const sets=[]
   function choose(start,set,counts){
-    if(set.length===6){
-      sets.push(set)
+    if(set.length===5){
+      for(const g of [...candidates.slice(start),...weak]){
+        const next=counts.slice()
+        for(const c of g.key)next[c]++
+        if(next.every(n=>n===4))sets.push([...set,g])
+      }
       return
     }
-    for(let i=start;i<=candidates.length-6+set.length;i++){
+    for(let i=start;i<=candidates.length-5+set.length;i++){
       const g=candidates[i],next=counts.slice()
       for(const c of g.key)next[c]++
       if(next.every(n=>n<=4))choose(i+1,[...set,g],next)
@@ -112,14 +125,19 @@ export function unordered(frames,read=readFace){
   }
   choose(0,[],[0,0,0,0,0,0])
   const results=new Map()
+  const total=groups=>groups.reduce((sum,g)=>sum+g.score,0)
+  const strongest=total(candidates.slice(0,6))
   for(const set of sets){
+    // A legal arrangement by itself is weak evidence in noisy footage.
+    // Reject rescues that contradict most of the clearest repeated faces.
+    if(allowWeak&&total(set)<.8*strongest)continue
     const support=set.reduce((sum,g)=>sum+Math.min(g.score,5),0)
     arrange(set,state=>{
       const views=rotations(state)
       const evidence=new Set(views.map(v=>v.slice(0,4)+v.slice(8,12)))
       let score=support
       for(const edge of evidence)score+=Math.min(4,edges.get(edge)??0)
-      const opening=[...groups.values()].find(g=>set.includes(g)).first
+      const opening=[...groups.values()].find(g=>set.includes(g)&&g.strong>=2).first
       const aligned=views.find(v=>v.slice(8,12)===opening)
       results.set(views.sort()[0],{state:aligned,score})
     })

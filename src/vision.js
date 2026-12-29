@@ -191,3 +191,18 @@ export function calibrate(pixels){
     return 3
   }).join('')
 }
+
+// White tiles take on the color of the light. Estimate its channel ratios
+// from bright, low-chroma stickers across the clip. Work in ratios so
+// the same adjustment applies on the lit and shaded sides of the cube.
+export function whiteBalance(pixels){
+  const bright=pixels.filter(rgb=>Math.min(...rgb)>.46*Math.max(...rgb))
+    .sort((a,b)=>Math.min(...b)-Math.min(...a))
+  const sample=bright.slice(0,Math.ceil(bright.length/2))
+  if(sample.length<5)return null
+  const white=[0,1,2].map(i=>{
+    const ratios=sample.map(rgb=>rgb[i]/Math.max(...rgb)).sort((a,b)=>a-b)
+    return ratios[Math.floor(ratios.length/2)]
+  })
+  return rgb=>readFace(rgb.map(pixel=>pixel.map((v,i)=>v/white[i])))
+}

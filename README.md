@@ -48,14 +48,14 @@ Use Node 22.12+ and run `npm ci` once. The scripts compile AssemblyScript before
 - `npm run build` produces the static site in `dist/` and a portable `Rubrix.html` in this folder.
 - `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and generated views with camera roll, shadows, partially hidden stickers and oblique faces.
 - `npm run test:browser` exercises the standalone file and generated videos of both sizes in Playwright with Chromium installed.
-- `npm run test:recordings` uploads the six real MP4s through mobile WebKit. It checks the detected size, every sticker up to whole-cube rotation, and the final result of the moves. Run with `BROWSER=chromium` to test Chromium.
+- `npm run test:recordings` uploads the seven real MP4s through mobile WebKit. It checks the detected size, every sticker up to whole-cube rotation, and the final result of the moves. Run with `BROWSER=chromium` to test Chromium.
 - `node tests/iphone.js` checks portrait H.264 and 10-bit HEVC QuickTime fixtures on mobile WebKit after a build. Install the browser with `npx playwright install --with-deps webkit`.
 
 Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves.
 
 ## Video recognition
 
-Rubrix searches each sampled frame for sticker grids at different positions, angles and exposures. It compares shared edges between grids and combines repeated observations across the recording. When the default colors fail, it can estimate the red, orange and yellow hues from the clip. A single sticker error can be corrected when the color counts and cube rules identify a unique legal correction for that reading.
+Rubrix searches each sampled frame for sticker grids at different positions, angles and exposures. It compares shared edges between grids and combines repeated observations across the recording. When the default colors fail, it can estimate red, orange and yellow hues or compensate for tinted light using bright stickers from the clip. A single sticker error can be corrected when the color counts and cube rules identify a unique legal correction for that reading.
 
 Even a legal reconstruction can be wrong if a recording is ambiguous. Keep the cube in view, pause briefly after turns, and avoid glare or covering stickers. The scanner assumes a standard color scheme and a fixed scramble throughout the video.
 

@@ -1,6 +1,6 @@
 import {unordered} from './unordered.js'
 import {orient,scanOrder,colors} from './cube.js'
-import {detect,readFace,selectPocketFrames,classify,repair,calibrate} from './vision.js'
+import {detect,readFace,selectPocketFrames,classify,repair,calibrate,whiteBalance} from './vision.js'
 import {observe} from './lattice.js'
 import {reconstruct} from './desk.js'
 
@@ -84,6 +84,12 @@ export function recognize(frames){
 
   state=unordered(frames)??(readSmall&&unordered(frames,readSmall))
   if(state)return {state}
+
+  const balanced=whiteBalance(grids.flatMap(f=>f.rgb??[]))
+  if(balanced){
+    state=unordered(frames,balanced,true)
+    if(state)return {state}
+  }
 
   // Don't guess when different color readings imply different repairs.
   const corrected=new Set()

@@ -128,3 +128,24 @@ test('isolated views of other scrambles can be shuffled and rolled',()=>{
     assert.ok(expected.has(recognize(frames).state),initial)
   }
 })
+
+test('warm light and a face seen only in secondary grids',()=>{
+  const state=pocket(run(sample,['R','U','F2']))
+  const views=splitFaces(state).map(face=>{
+    const image=project([face,face,face],0,0,.15,140,74)
+    for(let i=0;i<image.data.length;i+=4){
+      image.data[i+1]*=.77
+      image.data[i+2]*=.56
+    }
+    return measure(image,0)
+  })
+  // Repeated detections in the same frame should count only once.
+  const hidden=views.pop().small
+  const frames=views.flatMap(view=>[view,view,view])
+  const mixed={...frames[0],alternatives:[hidden,hidden]}
+  assert.equal(recognize([...frames,mixed]).state,undefined)
+  const result=recognize([...frames,mixed,mixed])
+  const expected=new Set([state])
+  for(const s of expected)for(const turns of [['U',"D'"],['R',"L'"]])expected.add(run(s,turns))
+  assert.ok(expected.has(result.state))
+})

@@ -158,7 +158,10 @@ function exposure(frame,t,shadow){
   const second=first&&matches.find(m=>m.score>first.score-.46&&
     [m.top,m.front].some(g=>g.cells===first.top.cells||g.cells===first.front.cells)&&
     [m.top,m.front].some(g=>g.cells.every(c=>!first.top.cells.includes(c)&&!first.front.cells.includes(c))))
-  return {small:small[0]&&upright(small[0]),pairs:[first,second].filter(Boolean),
+  // Keep the colors of other plausible grids. Near an edge-on view,
+  // two columns from different faces can look like a better square.
+  const alternatives=small.slice(1,10).map(g=>({rgb:g.rgb,quality:g.quality}))
+  return {alternatives,small:small[0]&&upright(small[0]),pairs:[first,second].filter(Boolean),
     large:large.filter(g=>g.quality>.45).slice(0,4).map(upright)}
 }
 
@@ -170,6 +173,7 @@ export function observe(frame,t){
   const dark=exposure(frame,t,true)
   const best=(a,b)=>(a?.quality??0)>=(b?.quality??0)?a:b
   return {
+    alternatives:[...normal.alternatives,...dark.alternatives,normal.small,dark.small].filter(Boolean),
     small:best(normal.small,dark.small),
     large:normal.large.concat(dark.large),
     pairs:(normal.pairs[0]?.score??0)>=(dark.pairs[0]?.score??0)?normal.pairs:dark.pairs
