@@ -1,8 +1,8 @@
-import {names,colors,palette,orient,scanOrder as order} from './cube.js'
-import {detect,point,square,readFace,sampleFace,classify,selectPocketFrames} from './vision.js'
+import {names,colors,palette,scanOrder as order} from './cube.js'
+import {point,square,readFace,sampleFace,classify} from './vision.js'
 import {icon} from './icons.js'
 import {openPlayer,openTrack} from './video.js'
-import {detectPair,tableScan} from './desk.js'
+import {measure,recognize} from './recognize.js'
 
 const directions=[
   'Return to the front, then tilt the top toward you.',
@@ -188,8 +188,8 @@ export function openScanner({size,main,input,home,review,grid,toast,previous,ret
     const {duration}=reader
     time.max=Math.max(0,duration-.025)
     if(previous)return
-    const frames=[], pairs=[], large=Array(6).fill(null)
-    const total=Math.min(90,Math.max(24,Math.ceil(duration*5)))
+    const frames=[]
+    const total=Math.min(144,Math.max(30,Math.ceil(duration*6)))
     const times=Array.from({length:total},(_,i)=>(i+.5)*duration/total)
     const samples=reader.frames(times)
     try{
@@ -201,28 +201,13 @@ export function openScanner({size,main,input,home,review,grid,toast,previous,ret
         if(done)throw Error('frame')
         const image=frame(value)
         canvas.hidden=false
-        pairs.push(detectPair(image,t))
-        frames.push({...detect(image,2),t})
-        const result=detect(image,3)
-        const {face,score}=result
-        if(score>500&&(!large[face]||score>large[face].score))large[face]={...result,t}
+        frames.push(measure(image,t))
       }
       $('progress').value=100
-      const found=tableScan(pairs)
-      if(found)return found.map(f=>readFace(f.rgb)).join('')
-      // Compare both sizes even when the preview is set to the other size.
-      // A centered 3×3 can also look like four corner stickers at a distance.
-      const pocket=Array(6).fill(null)
-      selectPocketFrames(frames).forEach((item,i)=>pocket[order[i]]=item)
-      for(const set of [large,pocket]){
-        if(set.includes(null))continue
-        const refs=set.map(item=>item.rgb[4])
-        const state=set.map((item,f)=>readFace(item.rgb,f,refs)).join('')
-        if(colors.some((_,i)=>state.split(i).length-1!==state.length/6))continue
-        const matches=orient(state)
-        if(matches.length===1)return matches[0]
-      }
-      saved.splice(0,6,...(small?pocket:large))
+      status.textContent='Checking sticker positions…'
+      const result=recognize(frames)
+      if(result.state)return result.state
+      saved.splice(0,6,...(small?result.small:result.large))
     }finally{
       samples.return().catch(()=>{})
     }

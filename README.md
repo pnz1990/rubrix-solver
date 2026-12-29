@@ -18,7 +18,7 @@ Use a cube with white opposite yellow, green opposite blue, and red opposite ora
 
 Angle the camera down so the entire front and top are visible together. Turn the whole cube a quarter turn at a time to show all four sides, then tip it away to reveal the bottom. Pause after each turn with your fingers clear of the stickers. Dark borders between stickers help separate the two faces.
 
-Rubrix matches the shared sticker patterns between views across the 24 possible cube orientations. You can change direction or tilt the cube midway through the recording. Keep one face in common across successive views so the scanner can follow the rotation.
+Two or three faces can be visible at once. Rubrix matches the shared sticker patterns between views across the 24 possible cube orientations. You can change direction or tilt the cube midway through the recording. Keep one face in common across successive views so the scanner can follow the rotation.
 
 ### One face at a time
 
@@ -26,7 +26,9 @@ A 2×2 has no fixed centers, so for straight-on recordings the order matters. Sh
 
 ## Film a standard 3×3 cube
 
-1. Hold green toward you with white on top. Use diffuse light. Keep one face square to the camera, near the center, and large enough to fill most of the shorter frame dimension.
+The centers identify 3×3 faces, so views can come in any order. For a reliable recording, try these steps.
+
+1. Hold green toward you with white on top. Use diffuse light. Keep the cube large in the frame.
 2. Hold each face still for about two seconds. Show green, red, blue and orange with the white edge up. Rotate the whole cube between views without turning individual layers.
 3. Show white with the blue edge up and yellow with the green edge up.
 
@@ -44,11 +46,17 @@ Use Node 22.12+ and run `npm ci` once. The scripts compile AssemblyScript before
 
 - `npm start` starts Vite and opens the browser.
 - `npm run build` produces the static site in `dist/` and a portable `Rubrix.html` in this folder.
-- `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and off-center noisy frame samples.
+- `npm test` checks inverses, impossible states, orientation recovery, 150 2×2 and 100 3×3 scrambles, and generated views with camera roll, shadows, partially hidden stickers and oblique faces.
 - `npm run test:browser` exercises the standalone file and generated videos of both sizes in Playwright with Chromium installed.
 - `node tests/iphone.js` checks portrait H.264 and 10-bit HEVC QuickTime fixtures on mobile WebKit after a build. Install the browser with `npx playwright install --with-deps webkit`.
 
-Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves. Frame detection uses regular grid contrast and color matching, so motion blur, tinted light, glare, fingers and nonstandard color layouts can affect recognition.
+Three.js uses WebGPU when available, then WebGL 2, then software projection. The WebAssembly worker generates pruning tables locally and uses a two-phase search for 3×3. For 2×2 it fixes one corner as a reference and searches top, right and front turns in increasing move count. Solutions are verified against the sticker model before playback. The 3×3 solver does not optimize for fewest moves.
+
+## Video recognition
+
+Rubrix searches each sampled frame for sticker grids at different positions, angles and exposures. It compares shared edges between grids and combines repeated observations across the recording. When the default colors fail, it can estimate the red, orange and yellow hues from the clip. A single sticker error can be corrected when the color counts and cube rules identify a unique legal correction for that reading.
+
+Even a legal reconstruction can be wrong if a recording is ambiguous. Keep the cube in view, pause briefly after turns, and avoid glare or covering stickers. The scanner assumes a standard color scheme and a fixed scramble throughout the video.
 
 ## GitHub Pages
 

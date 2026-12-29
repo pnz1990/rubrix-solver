@@ -91,11 +91,11 @@ export function readFace(rgb,face,centers=[]){
 
 // A 2x2 has no centers. Group consecutive frames by their four stickers,
 // then look for six stable, physically consistent faces in filming order.
-export function selectPocketFrames(frames){
+export function selectPocketFrames(frames,read=readFace){
   const groups=[]
   for(const [i,frame] of frames.entries()){
     if(frame.score<500)continue
-    const key=readFace(frame.rgb)
+    const key=read(frame.rgb)
     let group=groups.at(-1)
     if(!group||group.key!==key||i-group.end>2){
       group={key,end:i,best:frame,hits:0}
@@ -127,4 +127,67 @@ export function selectPocketFrames(frames){
   if(groups.length>=6)return groups.slice(0,6).sort((a,b)=>a.end-b.end).map(g=>g.best)
   return scanOrder.map((_,i)=>frames.slice(Math.floor(i*frames.length/6),Math.floor((i+1)*frames.length/6))
     .filter(f=>f.score>=500).sort((a,b)=>b.score-a.score)[0]??null)
+}
+
+// Glare or a fingertip can change one sticker. Accept a correction only
+// if the counts identify the color pair and a unique legal state remains.
+export function repair(state,validate){
+  const count=state.length/6
+  const balance=Array.from({length:6},(_,i)=>state.split(i).length-1-count)
+  if(balance.filter(n=>n!==0).length!==2||!balance.includes(1))return null
+  const excess=String(balance.indexOf(1)),missing=String(balance.indexOf(-1))
+  let result=null
+  for(let i=0;i<state.length;i++){
+    if(state[i]!==excess||count===9&&i%9===4)continue
+    for(const candidate of validate(state.slice(0,i)+missing+state.slice(i+1))){
+      if(result&&candidate!==result)return null
+      result=candidate
+    }
+  }
+  return result
+}
+
+// Phone exposure and white balance can push yellow towards orange or
+// orange towards red. Learn those three hue peaks from observed stickers.
+// Multiple starts handle casts in either direction. Keep blue and green
+// separate, and decline calibration on clips without three distinct peaks.
+export function calibrate(pixels){
+  const samples=[]
+  for(const rgb of pixels){
+    const [h,s]=hsv(rgb)
+    if(s>=.27&&(h>=320||h<80))samples.push(h>=320?h-360:h)
+  }
+  if(samples.length<12)return null
+  const prior=[-3,27,54]
+  let best=Infinity,peaks
+  for(const shift of [0,-12,12]){
+    let centers=prior.map(v=>v+shift)
+    let cost,counts
+    for(let step=0;step<10;step++){
+      const sums=[0,0,0]
+      counts=[0,0,0]
+      cost=0
+      for(const h of samples){
+        const i=h<(centers[0]+centers[1])/2?0:h<(centers[1]+centers[2])/2?1:2
+        sums[i]+=h
+        counts[i]++
+        cost+=Math.min(400,(h-centers[i])**2)
+      }
+      if(counts.includes(0))break
+      centers=sums.map((s,i)=>s/counts[i])
+    }
+    if(counts.some(n=>n<samples.length*.04)||centers[1]-centers[0]<10||centers[2]-centers[1]<10)continue
+    cost+=centers.reduce((sum,h,i)=>sum+(h-prior[i])**2,0)*samples.length*.025
+    if(cost<best){best=cost;peaks=centers}
+  }
+  if(!peaks)return null
+  return rgb=>rgb.map(pixel=>{
+    let [h,s]=hsv(pixel)
+    if(s<.27)return 0
+    if(h>=320)h-=360
+    if(h>=80)return classify(pixel)
+    if(h<(peaks[0]+peaks[1])/2)return 1
+    if(h<(peaks[1]+peaks[2])/2)return 4
+    return 3
+  }).join('')
 }
